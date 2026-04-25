@@ -1,0 +1,1732 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Часть 2: Библиотека requests на практике</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #0f0f23;
+            color: #e0e0e0;
+            line-height: 1.7;
+        }
+
+        /* Nav */
+        .nav {
+            position: fixed; top: 0; width: 100%;
+            background: rgba(15,15,35,0.95);
+            backdrop-filter: blur(10px);
+            border-bottom: 1px solid #2a2a4a;
+            z-index: 100; padding: 12px 0;
+        }
+        .nav-inner {
+            max-width: 900px; margin: 0 auto; padding: 0 24px;
+            display: flex; justify-content: space-between; align-items: center;
+        }
+        .nav-title { font-size: 16px; font-weight: 700; color: #7eb8ff; }
+        .nav-parts { display: flex; gap: 8px; }
+        .nav-part {
+            padding: 6px 16px; border-radius: 20px; font-size: 13px;
+            text-decoration: none; transition: all 0.3s; cursor: pointer;
+        }
+        .nav-part.done { background: #2a2a4a; color: #98c379; }
+        .nav-part.active { background: #7eb8ff; color: #0f0f23; font-weight: 600; }
+        .nav-part.disabled { color: #555; cursor: default; }
+
+        /* Progress */
+        .progress-bar {
+            position: fixed; top: 52px; width: 100%; height: 3px;
+            background: #1a1a3a; z-index: 99;
+        }
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #98c379, #7eb8ff);
+            width: 0%; transition: width 0.5s ease;
+        }
+
+        /* Container */
+        .container { max-width: 900px; margin: 0 auto; padding: 80px 24px 60px; }
+
+        /* Hero */
+        .hero { text-align: center; padding: 60px 0 40px; }
+        .hero h1 {
+            font-size: 42px; font-weight: 800;
+            background: linear-gradient(135deg, #98c379, #7eb8ff);
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+            margin-bottom: 16px;
+        }
+        .hero .subtitle { font-size: 20px; color: #8888aa; }
+        .hero .part-badge {
+            display: inline-block; margin-top: 16px; padding: 6px 20px;
+            background: rgba(152,195,121,0.1); border: 1px solid rgba(152,195,121,0.3);
+            border-radius: 20px; font-size: 14px; color: #98c379;
+        }
+
+        /* Section reveal */
+        .section {
+            margin: 48px 0; opacity: 0; transform: translateY(30px);
+            transition: all 0.6s ease;
+        }
+        .section.visible { opacity: 1; transform: translateY(0); }
+
+        .section h2 {
+            font-size: 28px; font-weight: 700; color: #fff;
+            margin-bottom: 20px; padding-bottom: 12px;
+            border-bottom: 2px solid #2a2a4a;
+        }
+        .section h3 { font-size: 20px; color: #98c379; margin: 24px 0 12px; }
+        .section p { color: #b0b0cc; margin-bottom: 16px; font-size: 16px; }
+
+        .key { color: #7eb8ff; font-weight: 600; }
+
+        /* Code blocks */
+        .code-block {
+            background: #0d0d1a; border: 1px solid #2a2a4a;
+            border-radius: 12px; margin: 16px 0; overflow: hidden;
+        }
+        .code-header {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 10px 16px; background: #161630;
+            border-bottom: 1px solid #2a2a4a;
+        }
+        .code-header span { font-size: 13px; color: #6a6a8a; }
+        .code-copy {
+            padding: 4px 12px; background: rgba(126,184,255,0.1);
+            border: 1px solid rgba(126,184,255,0.2); border-radius: 6px;
+            color: #7eb8ff; font-size: 12px; cursor: pointer; transition: all 0.2s;
+        }
+        .code-copy:hover { background: rgba(126,184,255,0.2); }
+        .code-body { padding: 16px 20px; overflow-x: auto; }
+        .code-body pre {
+            font-family: 'Cascadia Code','Fira Code','Consolas', monospace;
+            font-size: 14px; line-height: 1.6;
+        }
+        .kw { color: #c678dd; } .fn { color: #61afef; } .str { color: #98c379; }
+        .num { color: #d19a66; } .cm { color: #5c6370; font-style: italic; }
+        .var { color: #e5c07b; } .op { color: #56b6c2; }
+
+        /* Info box */
+        .info-box {
+            background: rgba(126,184,255,0.06); border: 1px solid rgba(126,184,255,0.2);
+            border-radius: 12px; padding: 16px 20px; margin: 16px 0;
+            font-size: 14px; color: #99bbdd;
+        }
+        .info-box strong { color: #7eb8ff; }
+
+        .warn-box {
+            background: rgba(229,192,123,0.06); border: 1px solid rgba(229,192,123,0.2);
+            border-radius: 12px; padding: 16px 20px; margin: 16px 0;
+            font-size: 14px; color: #d4b87a;
+        }
+        .warn-box strong { color: #e5c07b; }
+
+        /* Analogy */
+        .analogy-card {
+            background: linear-gradient(135deg, #1a1a3a, #1f1f40);
+            border: 1px solid #2a2a5a; border-radius: 16px;
+            padding: 28px; margin: 20px 0; position: relative; overflow: hidden;
+        }
+        .analogy-card::before {
+            content: ''; position: absolute; top: 0; left: 0;
+            width: 4px; height: 100%;
+            background: linear-gradient(180deg, #98c379, #7eb8ff);
+        }
+        .analogy-card .icon { font-size: 36px; margin-bottom: 12px; }
+        .analogy-card h4 { color: #98c379; font-size: 18px; margin-bottom: 8px; }
+
+        /* Interactive console */
+        .console {
+            background: #0a0a18; border: 2px solid #2a2a4a;
+            border-radius: 16px; margin: 24px 0; overflow: hidden;
+        }
+        .console-header {
+            background: #161630; padding: 10px 16px;
+            display: flex; align-items: center; gap: 8px;
+            border-bottom: 1px solid #2a2a4a;
+        }
+        .console-dot {
+            width: 10px; height: 10px; border-radius: 50%;
+        }
+        .console-dot.r { background: #e06c75; }
+        .console-dot.y { background: #e5c07b; }
+        .console-dot.g { background: #98c379; }
+        .console-title { color: #6a6a8a; font-size: 13px; margin-left: 8px; }
+
+        .console-body { padding: 20px; }
+
+        .console-input-row {
+            display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap;
+        }
+        .console-select {
+            background: #1a1a3a; border: 1px solid #3a3a5a; border-radius: 8px;
+            padding: 8px 14px; color: #b0b0cc; font-size: 14px;
+            font-family: 'Cascadia Code', monospace; outline: none;
+            cursor: pointer;
+        }
+        .console-select option { background: #1a1a3a; }
+
+        .console-url {
+            flex: 1; min-width: 200px;
+            background: #1a1a3a; border: 1px solid #3a3a5a; border-radius: 8px;
+            padding: 8px 14px; color: #7eb8ff; font-size: 14px;
+            font-family: 'Cascadia Code', monospace; outline: none;
+        }
+        .console-url:focus { border-color: #7eb8ff; }
+
+        .console-send {
+            padding: 8px 20px; background: linear-gradient(135deg, #98c379, #7eb8ff);
+            color: #0f0f23; border: none; border-radius: 8px;
+            font-weight: 600; font-size: 14px; cursor: pointer; transition: all 0.3s;
+        }
+        .console-send:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(152,195,121,0.3); }
+
+        .console-output {
+            background: #0d0d1a; border: 1px solid #2a2a4a; border-radius: 8px;
+            padding: 16px; margin-top: 12px; min-height: 60px;
+            font-family: 'Cascadia Code', monospace; font-size: 13px;
+            color: #b0b0cc; white-space: pre-wrap; word-break: break-all;
+            display: none;
+        }
+        .console-output.show { display: block; animation: fadeIn 0.3s ease; }
+
+        .console-status {
+            display: inline-block; padding: 2px 10px; border-radius: 4px;
+            font-weight: 700; font-size: 13px; margin-bottom: 8px;
+        }
+        .console-status.s2 { background: rgba(152,195,121,0.15); color: #98c379; }
+        .console-status.s4 { background: rgba(229,192,123,0.15); color: #e5c07b; }
+        .console-status.s5 { background: rgba(224,108,117,0.15); color: #e06c75; }
+
+        /* Param builder */
+        .param-builder {
+            background: #12122a; border: 1px solid #2a2a4a;
+            border-radius: 16px; padding: 24px; margin: 24px 0;
+        }
+        .param-builder h4 { color: #98c379; margin-bottom: 16px; font-size: 17px; }
+
+        .param-row {
+            display: flex; gap: 8px; margin-bottom: 8px; align-items: center;
+        }
+        .param-input {
+            background: #1a1a3a; border: 1px solid #3a3a5a; border-radius: 6px;
+            padding: 8px 12px; color: #b0b0cc; font-size: 13px;
+            font-family: 'Cascadia Code', monospace; outline: none; width: 140px;
+        }
+        .param-input:focus { border-color: #98c379; }
+        .param-eq { color: #56b6c2; font-weight: 700; font-size: 16px; }
+        .param-remove {
+            width: 28px; height: 28px; border-radius: 6px;
+            background: rgba(224,108,117,0.1); border: 1px solid rgba(224,108,117,0.3);
+            color: #e06c75; cursor: pointer; font-size: 16px;
+            display: flex; align-items: center; justify-content: center;
+            transition: all 0.2s;
+        }
+        .param-remove:hover { background: rgba(224,108,117,0.2); }
+
+        .param-add {
+            padding: 6px 16px; background: rgba(152,195,121,0.1);
+            border: 1px dashed rgba(152,195,121,0.4); border-radius: 6px;
+            color: #98c379; font-size: 13px; cursor: pointer;
+            transition: all 0.2s; margin-top: 8px;
+        }
+        .param-add:hover { background: rgba(152,195,121,0.2); }
+
+        .param-url-preview {
+            margin-top: 16px; padding: 12px 16px;
+            background: #0d0d1a; border-radius: 8px; border: 1px solid #2a2a4a;
+            font-family: 'Cascadia Code', monospace; font-size: 13px;
+            color: #7eb8ff; word-break: break-all;
+        }
+
+        /* Tabs for topics */
+        .topic-tabs {
+            display: flex; gap: 4px; margin: 16px 0; flex-wrap: wrap;
+        }
+        .topic-tab {
+            padding: 10px 20px; background: #1a1a3a;
+            border: 2px solid #2a2a4a; border-radius: 10px;
+            color: #8888aa; font-size: 14px; font-weight: 600;
+            cursor: pointer; transition: all 0.3s;
+        }
+        .topic-tab:hover { border-color: #3a3a6a; }
+        .topic-tab.active {
+            border-color: #98c379; color: #98c379;
+            background: rgba(152,195,121,0.1);
+        }
+        .topic-content {
+            display: none; animation: fadeIn 0.3s ease;
+            background: #12122a; border: 1px solid #2a2a4a;
+            border-radius: 0 12px 12px 12px; padding: 24px; margin-top: -2px;
+        }
+        .topic-content.active { display: block; }
+
+        /* Response anatomy */
+        .anatomy {
+            background: #12122a; border: 1px solid #2a2a4a;
+            border-radius: 16px; padding: 24px; margin: 24px 0;
+        }
+        .anatomy-part {
+            padding: 14px 18px; margin: 8px 0; border-radius: 10px;
+            cursor: pointer; transition: all 0.3s; border: 2px solid transparent;
+        }
+        .anatomy-part:hover { border-color: #3a3a5a; }
+        .anatomy-part.expanded { border-color: #98c379; background: rgba(152,195,121,0.05); }
+        .anatomy-part-header {
+            display: flex; justify-content: space-between; align-items: center;
+        }
+        .anatomy-part-header h4 { font-size: 15px; color: #b0b0cc; }
+        .anatomy-part-header .badge {
+            padding: 3px 10px; border-radius: 4px; font-size: 12px; font-weight: 600;
+        }
+        .anatomy-detail {
+            display: none; margin-top: 12px; padding-top: 12px;
+            border-top: 1px solid #2a2a4a; font-size: 14px; color: #8888aa;
+        }
+        .anatomy-detail.show { display: block; animation: fadeIn 0.3s ease; }
+
+        /* Task blocks */
+        .task-block {
+            background: linear-gradient(135deg, #1a1a3a, #1a1f3a);
+            border: 2px solid #2a3a5a; border-radius: 16px; padding: 28px; margin: 32px 0;
+        }
+        .task-label {
+            display: inline-block; padding: 4px 14px;
+            background: rgba(152,195,121,0.15); color: #98c379;
+            font-size: 12px; font-weight: 700; text-transform: uppercase;
+            letter-spacing: 1px; border-radius: 6px; margin-bottom: 16px;
+        }
+        .task-block h3 { color: #fff; font-size: 20px; margin-bottom: 12px; }
+        .task-block p { color: #9999bb; margin-bottom: 16px; }
+
+        /* Quiz */
+        .quiz-options { display: flex; flex-direction: column; gap: 10px; margin: 16px 0; }
+        .quiz-option {
+            padding: 14px 20px; background: #12122a; border: 2px solid #2a2a4a;
+            border-radius: 10px; cursor: pointer; transition: all 0.3s;
+            font-size: 15px; color: #b0b0cc;
+        }
+        .quiz-option:hover { border-color: #4a4a6a; background: #161630; }
+        .quiz-option.correct { border-color: #98c379; background: rgba(152,195,121,0.1); color: #98c379; }
+        .quiz-option.wrong { border-color: #e06c75; background: rgba(224,108,117,0.1); color: #e06c75; }
+        .quiz-option.disabled { pointer-events: none; }
+
+        .quiz-feedback {
+            margin-top: 12px; padding: 12px 16px; border-radius: 8px;
+            font-size: 14px; display: none; animation: fadeIn 0.3s ease;
+        }
+        .quiz-feedback.show { display: block; }
+        .quiz-feedback.correct { background: rgba(152,195,121,0.1); border: 1px solid rgba(152,195,121,0.3); color: #98c379; }
+        .quiz-feedback.wrong { background: rgba(224,108,117,0.1); border: 1px solid rgba(224,108,117,0.3); color: #e06c75; }
+
+        /* Code fill */
+        .code-fill { margin: 16px 0; }
+        .code-fill pre {
+            font-family: 'Cascadia Code', monospace; font-size: 14px; line-height: 1.8;
+            background: #0d0d1a; padding: 20px; border-radius: 8px; border: 1px solid #2a2a4a;
+        }
+        .code-fill input {
+            background: rgba(152,195,121,0.1); border: 1px dashed #98c379;
+            border-radius: 4px; padding: 2px 8px; color: #98c379;
+            font-family: 'Cascadia Code', monospace; font-size: 14px;
+            width: 180px; outline: none; transition: all 0.3s;
+        }
+        .code-fill input:focus { background: rgba(152,195,121,0.15); border-style: solid; }
+        .code-fill input.correct { border-color: #98c379; color: #98c379; background: rgba(152,195,121,0.15); }
+        .code-fill input.wrong { border-color: #e06c75; color: #e06c75; background: rgba(224,108,117,0.1); }
+
+        .check-btn {
+            margin-top: 16px; padding: 10px 24px;
+            background: linear-gradient(135deg, #98c379, #7eb8ff);
+            color: #0f0f23; border: none; border-radius: 8px;
+            font-weight: 600; font-size: 14px; cursor: pointer; transition: all 0.3s;
+        }
+        .check-btn:hover { transform: translateY(-2px); box-shadow: 0 4px 16px rgba(152,195,121,0.3); }
+
+        /* Drag-sort */
+        .sort-list { display: flex; flex-direction: column; gap: 8px; margin: 16px 0; }
+        .sort-item {
+            padding: 14px 20px; background: #12122a; border: 2px solid #2a2a4a;
+            border-radius: 10px; cursor: grab; transition: all 0.3s;
+            font-size: 14px; color: #b0b0cc; user-select: none;
+            display: flex; align-items: center; gap: 12px;
+        }
+        .sort-item:active { cursor: grabbing; }
+        .sort-item .grip { color: #4a4a6a; font-size: 16px; }
+        .sort-item.dragging { opacity: 0.4; border-color: #7eb8ff; }
+        .sort-item.over { border-color: #98c379; background: rgba(152,195,121,0.05); }
+        .sort-item.correct-pos { border-color: #98c379; color: #98c379; }
+        .sort-item.wrong-pos { border-color: #e06c75; color: #e06c75; }
+
+        /* Console output builder (task) */
+        .output-preview {
+            background: #0d0d1a; border: 1px solid #2a2a4a; border-radius: 8px;
+            padding: 16px; margin: 12px 0; font-family: 'Cascadia Code', monospace;
+            font-size: 13px; color: #98c379; min-height: 40px;
+        }
+
+        /* Score bar */
+        .score-bar {
+            position: fixed; bottom: 0; width: 100%;
+            background: rgba(15,15,35,0.95); backdrop-filter: blur(10px);
+            border-top: 1px solid #2a2a4a; padding: 12px 0; z-index: 100;
+        }
+        .score-inner {
+            max-width: 900px; margin: 0 auto; padding: 0 24px;
+            display: flex; justify-content: space-between; align-items: center;
+        }
+        .score-text { font-size: 14px; color: #8888aa; }
+        .score-text span { color: #98c379; font-weight: 700; font-size: 18px; }
+        .score-stars { display: flex; gap: 4px; }
+        .star { font-size: 20px; color: #2a2a4a; transition: all 0.3s; }
+        .star.earned { color: #e5c07b; text-shadow: 0 0 8px rgba(229,192,123,0.5); }
+
+        /* Next part */
+        .next-part {
+            display: block; width: 100%; padding: 18px; margin: 48px 0 80px;
+            background: linear-gradient(135deg, #98c379, #7eb8ff);
+            color: #0f0f23; border: none; border-radius: 12px;
+            font-size: 18px; font-weight: 700; cursor: not-allowed;
+            opacity: 0.4; transition: all 0.3s; text-align: center; text-decoration: none;
+        }
+        .next-part.unlocked { cursor: pointer; opacity: 1; }
+        .next-part.unlocked:hover { transform: translateY(-2px); box-shadow: 0 6px 24px rgba(152,195,121,0.3); }
+
+        /* Animations */
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes shake { 0%,100% { transform: translateX(0); } 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        .loading-spinner {
+            display: inline-block; width: 16px; height: 16px;
+            border: 2px solid #3a3a5a; border-top-color: #98c379;
+            border-radius: 50%; animation: spin 0.6s linear infinite;
+            vertical-align: middle; margin-right: 8px;
+        }
+
+        @media (max-width: 600px) {
+            .hero h1 { font-size: 28px; }
+            .console-input-row { flex-direction: column; }
+            .param-row { flex-wrap: wrap; }
+        }
+    </style>
+</head>
+<body>
+
+<!-- Navigation -->
+<nav class="nav">
+    <div class="nav-inner">
+        <div class="nav-title">Web-Services & Python</div>
+        <div class="nav-parts">
+            <a class="nav-part done" href="part1.html">Часть 1 &#10003;</a>
+            <span class="nav-part active">Часть 2</span>
+            <span class="nav-part disabled">Часть 3</span>
+        </div>
+    </div>
+</nav>
+
+<div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+
+<div class="container">
+
+    <!-- Hero -->
+    <div class="hero section">
+        <h1>Библиотека requests</h1>
+        <p class="subtitle">Делаем настоящие запросы к API из Python</p>
+        <div class="part-badge">Часть 2 из 3</div>
+    </div>
+
+    <!-- 1. Установка и import -->
+    <div class="section">
+        <h2>1. Установка и подключение</h2>
+        <p>Библиотека <span class="key">requests</span> — это стандарт де-факто для HTTP-запросов в Python. Она не входит в стандартную библиотеку, поэтому её нужно установить:</p>
+
+        <div class="code-block">
+            <div class="code-header"><span>Терминал</span><button class="code-copy" onclick="copyCode(this)">Копировать</button></div>
+            <div class="code-body"><pre><span class="var">pip</span> <span class="fn">install</span> requests</pre></div>
+        </div>
+
+        <p>После установки подключаем в скрипте:</p>
+
+        <div class="code-block">
+            <div class="code-header"><span>Python</span><button class="code-copy" onclick="copyCode(this)">Копировать</button></div>
+            <div class="code-body"><pre><span class="kw">import</span> <span class="var">requests</span></pre></div>
+        </div>
+
+        <div class="info-box">
+            <strong>Почему requests, а не urllib?</strong> Встроенный модуль <code>urllib</code> требует много кода для простых задач. <code>requests</code> делает то же самое в одну строку и читается как обычный английский.
+        </div>
+
+        <h3 style="margin-top: 32px;">Термины, которые встретятся дальше</h3>
+        <p>Прежде чем писать код, разберёмся с терминами — они будут повсюду:</p>
+
+        <div class="analogy-card">
+            <div class="icon">📋</div>
+            <h4>API — меню ресторана</h4>
+            <p style="color: #b0b0cc; margin: 0; line-height: 1.8;">
+                <strong style="color: #7eb8ff;">API</strong> (Application Programming Interface) — набор правил и адресов, по которым можно отправлять запросы к сервису. Это не сервер и не программа, а <em>контракт</em>: «отправь запрос сюда, в таком формате — получишь ответ в таком формате». Если веб-сервис — это кухня, то API — это меню: список всего, что можно заказать.
+            </p>
+        </div>
+
+        <div style="background: #12122a; border: 1px solid #2a2a4a; border-radius: 12px; padding: 20px; margin: 16px 0; font-family: 'Cascadia Code', 'Fira Code', 'Consolas', monospace; font-size: 14px; text-align: center; line-height: 2;">
+            <div style="margin-bottom: 12px; font-family: 'Segoe UI', sans-serif; font-size: 14px; color: #b0b0cc;"><strong style="color: #7eb8ff;">Из чего состоит адрес запроса:</strong></div>
+            <span style="color: #98c379;">https://api.weather.com</span><span style="color: #e5c07b;">/api/weather/moscow</span>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0; justify-content: center; margin-top: 6px; font-family: 'Segoe UI', sans-serif; font-size: 12px;">
+                <span style="color: #98c379;">↑ root (корень)</span>
+                <span style="color: #e5c07b;">↑ route (маршрут)</span>
+            </div>
+            <div style="margin-top: 10px; font-family: 'Segoe UI', sans-serif; font-size: 12px; color: #6a6a8a;">
+                всё вместе = <strong style="color: #a78bfa;">endpoint</strong> (конечная точка)
+            </div>
+        </div>
+
+        <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; margin: 16px 0;">
+            <div style="background: rgba(152,195,121,0.08); border: 1px solid rgba(152,195,121,0.2); border-radius: 10px; padding: 16px; text-align: center;">
+                <strong style="color: #98c379; font-size: 15px;">Root</strong>
+                <p style="color: #99bbdd; font-size: 13px; margin-top: 8px; line-height: 1.5;">
+                    Базовый адрес сервера, «здание». Один на весь сервис.<br>
+                    <code style="font-size: 12px; color: #98c379;">https://api.weather.com</code>
+                </p>
+            </div>
+            <div style="background: rgba(229,192,123,0.08); border: 1px solid rgba(229,192,123,0.2); border-radius: 10px; padding: 16px; text-align: center;">
+                <strong style="color: #e5c07b; font-size: 15px;">Route</strong>
+                <p style="color: #99bbdd; font-size: 13px; margin-top: 8px; line-height: 1.5;">
+                    Путь к конкретному ресурсу, «номер комнаты».<br>
+                    <code style="font-size: 12px; color: #e5c07b;">/api/weather/moscow</code>
+                </p>
+            </div>
+            <div style="background: rgba(167,139,250,0.08); border: 1px solid rgba(167,139,250,0.2); border-radius: 10px; padding: 16px; text-align: center;">
+                <strong style="color: #a78bfa; font-size: 15px;">Endpoint</strong>
+                <p style="color: #99bbdd; font-size: 13px; margin-top: 8px; line-height: 1.5;">
+                    Полный адрес = root + route. «Дверь в конкретную комнату».<br>
+                    <code style="font-size: 12px; color: #a78bfa;">root + route</code>
+                </p>
+            </div>
+        </div>
+
+        <div style="background: #12122a; border: 1px solid #2a2a4a; border-radius: 12px; padding: 20px; margin: 16px 0;">
+            <div style="font-size: 14px; color: #b0b0cc; margin-bottom: 12px;"><strong style="color: #7eb8ff;">Пример: API сервиса jsonplaceholder</strong></div>
+            <div style="font-family: 'Cascadia Code', 'Fira Code', 'Consolas', monospace; font-size: 13px; line-height: 2;">
+                <div><span style="color: #6a6a8a;">Root:</span> <span style="color: #98c379;">https://jsonplaceholder.typicode.com</span></div>
+                <div style="margin-top: 8px; color: #6a6a8a;">Endpoints (route + метод):</div>
+                <div style="margin-left: 16px;">
+                    <span style="color: #61afef;">GET</span>  <span style="color: #e5c07b;">/posts</span>      <span style="color: #5c6370;"> — все посты</span><br>
+                    <span style="color: #61afef;">GET</span>  <span style="color: #e5c07b;">/posts/1</span>    <span style="color: #5c6370;"> — пост с ID 1</span><br>
+                    <span style="color: #98c379;">POST</span> <span style="color: #e5c07b;">/posts</span>      <span style="color: #5c6370;"> — создать пост</span><br>
+                    <span style="color: #61afef;">GET</span>  <span style="color: #e5c07b;">/users</span>      <span style="color: #5c6370;"> — все пользователи</span><br>
+                    <span style="color: #61afef;">GET</span>  <span style="color: #e5c07b;">/users/1</span>    <span style="color: #5c6370;"> — пользователь с ID 1</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="info-box">
+            <strong>Запомни формулу:</strong> <code>endpoint = root + route</code>. Root один — это адрес сервера. Route'ов (и endpoint'ов) много — по одному на каждое действие. А API — это весь список доступных endpoint'ов с описанием, что каждый из них делает.
+        </div>
+    </div>
+
+    <!-- 2. GET-запрос подробно -->
+    <div class="section">
+        <h2>2. GET-запрос подробно</h2>
+
+        <div class="analogy-card">
+            <div class="icon">📦</div>
+            <h4>GET = «Дай мне данные»</h4>
+            <p style="color:#b0b0cc; margin:0;">
+                Ты спрашиваешь у сервера: «Дай мне список пользователей» или «Покажи пост #42». Сервер находит данные и отправляет обратно в формате JSON.
+            </p>
+        </div>
+
+        <div class="code-block">
+            <div class="code-header"><span>Python — полный пример GET</span><button class="code-copy" onclick="copyCode(this)">Копировать</button></div>
+            <div class="code-body">
+<pre><span class="kw">import</span> <span class="var">requests</span>
+
+<span class="cm"># Запрос списка постов</span>
+<span class="var">response</span> <span class="op">=</span> <span class="var">requests</span>.<span class="fn">get</span>(<span class="str">"https://jsonplaceholder.typicode.com/posts"</span>)
+
+<span class="cm"># Статус-код</span>
+<span class="fn">print</span>(<span class="var">response</span>.<span class="var">status_code</span>)   <span class="cm"># 200</span>
+
+<span class="cm"># Заголовки ответа</span>
+<span class="fn">print</span>(<span class="var">response</span>.<span class="var">headers</span>[<span class="str">"Content-Type"</span>])  <span class="cm"># application/json; charset=utf-8</span>
+
+<span class="cm"># JSON → Python-словарь (или список)</span>
+<span class="var">posts</span> <span class="op">=</span> <span class="var">response</span>.<span class="fn">json</span>()
+<span class="fn">print</span>(<span class="str">f"Всего постов: </span><span class="op">{</span><span class="fn">len</span>(<span class="var">posts</span>)<span class="op">}</span><span class="str">"</span>)  <span class="cm"># 100</span>
+
+<span class="cm"># Первый пост</span>
+<span class="fn">print</span>(<span class="var">posts</span>[<span class="num">0</span>][<span class="str">"title"</span>])</pre>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3. Анатомия ответа (Response) -->
+    <div class="section">
+        <h2>3. Анатомия ответа (Response)</h2>
+        <p>Объект <code>response</code> содержит всё, что вернул сервер. Нажми на каждую часть:</p>
+
+        <div class="anatomy">
+            <div class="anatomy-part" onclick="toggleAnatomy(this)">
+                <div class="anatomy-part-header">
+                    <h4><code>.status_code</code></h4>
+                    <span class="badge" style="background:rgba(152,195,121,0.15); color:#98c379;">int</span>
+                </div>
+                <div class="anatomy-detail">
+                    Числовой код ответа: <code>200</code> — успех, <code>404</code> — не найдено, <code>500</code> — ошибка сервера.<br>
+                    <code style="color:#98c379;">response.status_code  # 200</code>
+                </div>
+            </div>
+            <div class="anatomy-part" onclick="toggleAnatomy(this)">
+                <div class="anatomy-part-header">
+                    <h4><code>.json()</code></h4>
+                    <span class="badge" style="background:rgba(97,175,239,0.15); color:#61afef;">method</span>
+                </div>
+                <div class="anatomy-detail">
+                    Парсит тело ответа как JSON и возвращает dict или list Python.<br>
+                    <code style="color:#98c379;">data = response.json()  # {"name": "Анна"}</code>
+                </div>
+            </div>
+            <div class="anatomy-part" onclick="toggleAnatomy(this)">
+                <div class="anatomy-part-header">
+                    <h4><code>.text</code></h4>
+                    <span class="badge" style="background:rgba(229,192,123,0.15); color:#e5c07b;">str</span>
+                </div>
+                <div class="anatomy-detail">
+                    Тело ответа как обычная строка. Полезно, когда ответ — не JSON (HTML, XML, plain text).<br>
+                    <code style="color:#98c379;">response.text  # '{"name": "Анна"}'</code>
+                </div>
+            </div>
+            <div class="anatomy-part" onclick="toggleAnatomy(this)">
+                <div class="anatomy-part-header">
+                    <h4><code>.headers</code></h4>
+                    <span class="badge" style="background:rgba(167,139,250,0.15); color:#a78bfa;">dict</span>
+                </div>
+                <div class="anatomy-detail">
+                    Заголовки HTTP-ответа — метаданные: тип контента, кодировка, кеширование и т.д.<br>
+                    <code style="color:#98c379;">response.headers["Content-Type"]</code>
+                </div>
+            </div>
+            <div class="anatomy-part" onclick="toggleAnatomy(this)">
+                <div class="anatomy-part-header">
+                    <h4><code>.url</code></h4>
+                    <span class="badge" style="background:rgba(229,192,123,0.15); color:#e5c07b;">str</span>
+                </div>
+                <div class="anatomy-detail">
+                    Итоговый URL запроса (с учётом редиректов и параметров).<br>
+                    <code style="color:#98c379;">response.url  # "https://api.example.com/users?page=1"</code>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 4. Query-параметры -->
+    <div class="section">
+        <h2>4. Query-параметры (params)</h2>
+        <p>Часто нужно передать серверу дополнительные уточнения — фильтры, номер страницы, поисковый запрос. Они добавляются в URL после знака <span class="key">?</span> и называются <strong>query-параметрами</strong>:</p>
+
+        <div style="background: #12122a; border: 1px solid #2a2a4a; border-radius: 12px; padding: 20px; margin: 16px 0; font-family: 'Cascadia Code', 'Fira Code', 'Consolas', monospace; font-size: 14px; text-align: center; line-height: 2;">
+            <span style="color: #6a6a8a;">https://api.com/posts</span><span style="color: #e06c75; font-weight: 700; font-size: 18px;">?</span><span style="color: #61afef;">userId</span><span style="color: #5c6370;">=</span><span style="color: #98c379;">1</span><span style="color: #e06c75; font-weight: 700; font-size: 18px;">&</span><span style="color: #61afef;">page</span><span style="color: #5c6370;">=</span><span style="color: #98c379;">2</span>
+            <div style="display: grid; grid-template-columns: auto auto auto auto auto; gap: 0; justify-content: center; margin-top: 8px; font-family: 'Segoe UI', sans-serif; font-size: 12px;">
+                <span style="color: #6a6a8a; padding: 0 4px;">базовый URL</span>
+                <span style="color: #e06c75; padding: 0 8px;">начало</span>
+                <span style="color: #61afef; padding: 0 4px;">параметр 1</span>
+                <span style="color: #e06c75; padding: 0 8px;">разделитель</span>
+                <span style="color: #61afef; padding: 0 4px;">параметр 2</span>
+            </div>
+        </div>
+
+        <p>Ты как бы говоришь серверу: «дай мне посты, <em>но только</em> пользователя 1, <em>и только</em> страницу 2».</p>
+
+        <p style="margin-top: 16px;">Можно вписать параметры прямо в URL, но удобнее передать их словарём:</p>
+
+        <div class="code-block">
+            <div class="code-header"><span>Python — два способа</span><button class="code-copy" onclick="copyCode(this)">Копировать</button></div>
+            <div class="code-body">
+<pre><span class="cm"># Способ 1: параметры прямо в URL (неудобно)</span>
+<span class="var">response</span> <span class="op">=</span> <span class="var">requests</span>.<span class="fn">get</span>(<span class="str">"https://jsonplaceholder.typicode.com/posts?userId=1"</span>)
+
+<span class="cm"># Способ 2: через словарь params (правильно!)</span>
+<span class="var">params</span> <span class="op">=</span> {<span class="str">"userId"</span>: <span class="num">1</span>}
+<span class="var">response</span> <span class="op">=</span> <span class="var">requests</span>.<span class="fn">get</span>(
+    <span class="str">"https://jsonplaceholder.typicode.com/posts"</span>,
+    <span class="var">params</span><span class="op">=</span><span class="var">params</span>
+)
+
+<span class="fn">print</span>(<span class="var">response</span>.<span class="var">url</span>)
+<span class="cm"># https://jsonplaceholder.typicode.com/posts?userId=1</span>
+
+<span class="var">posts</span> <span class="op">=</span> <span class="var">response</span>.<span class="fn">json</span>()
+<span class="fn">print</span>(<span class="str">f"Посты пользователя 1: </span><span class="op">{</span><span class="fn">len</span>(<span class="var">posts</span>)<span class="op">}</span><span class="str">"</span>)  <span class="cm"># 10</span></pre>
+            </div>
+        </div>
+
+        <div style="background: #12122a; border: 1px solid #2a2a4a; border-radius: 12px; padding: 20px; margin: 16px 0;">
+            <div style="font-size: 14px; color: #b0b0cc; margin-bottom: 12px;"><strong style="color: #7eb8ff;">Стоп, а что значит <code style="color: #e5c07b;">params=params</code>?</strong></div>
+            <div style="font-family: 'Cascadia Code', 'Fira Code', 'Consolas', monospace; font-size: 14px; line-height: 2.2;">
+                <div>
+                    <span style="color: #e5c07b;">my_filters</span> <span style="color: #5c6370;">=</span> <span style="color: #5c6370;">{</span><span style="color: #98c379;">"userId"</span><span style="color: #5c6370;">:</span> <span style="color: #d19a66;">1</span><span style="color: #5c6370;">}</span>
+                    <span style="color: #5c6370; font-family: 'Segoe UI', sans-serif; font-size: 12px; margin-left: 12px;">← твоя переменная, имя любое</span>
+                </div>
+                <div style="margin-top: 4px;">
+                    <span style="color: #b0b0cc;">requests.get(url, </span><span style="color: #e06c75;">params</span><span style="color: #5c6370;">=</span><span style="color: #e5c07b;">my_filters</span><span style="color: #b0b0cc;">)</span>
+                </div>
+                <div style="display: grid; grid-template-columns: auto auto; gap: 0 24px; justify-content: center; margin-top: 4px; font-family: 'Segoe UI', sans-serif; font-size: 12px;">
+                    <span style="color: #e06c75; text-align: center;">↑ аргумент функции<br>(всегда params)</span>
+                    <span style="color: #e5c07b; text-align: center;">↑ твоя переменная<br>(назови как хочешь)</span>
+                </div>
+            </div>
+            <div style="color: #6a6a8a; font-size: 13px; margin-top: 14px; border-top: 1px solid #2a2a4a; padding-top: 12px;">
+                Когда переменную тоже называют <code>params</code>, получается <code>params=params</code> — выглядит странно, но это просто совпадение имён. Левая часть — имя аргумента (задано в библиотеке), правая — твоя переменная.
+            </div>
+        </div>
+
+        <h3>Попробуй сам: конструктор параметров</h3>
+        <p>Добавляй параметры и смотри, как формируется итоговый URL:</p>
+
+        <div class="param-builder">
+            <h4>URL: https://jsonplaceholder.typicode.com/comments</h4>
+            <div id="paramRows">
+                <div class="param-row">
+                    <input class="param-input" placeholder="ключ" value="postId" oninput="updateParamPreview()">
+                    <span class="param-eq">=</span>
+                    <input class="param-input" placeholder="значение" value="1" oninput="updateParamPreview()">
+                    <div class="param-remove" onclick="removeParam(this)">&#10005;</div>
+                </div>
+            </div>
+            <div class="param-add" onclick="addParam()">+ Добавить параметр</div>
+            <div class="param-url-preview" id="paramPreview">
+                https://jsonplaceholder.typicode.com/comments?postId=1
+            </div>
+        </div>
+    </div>
+
+    <!-- 5. POST-запрос -->
+    <div class="section">
+        <h2>5. POST-запрос — отправляем данные</h2>
+        <p>POST используется, когда нужно <span class="key">создать</span> что-то новое на сервере — пользователя, пост, комментарий. Данные передаются в теле запроса:</p>
+
+        <div class="code-block">
+            <div class="code-header"><span>Python — POST с JSON</span><button class="code-copy" onclick="copyCode(this)">Копировать</button></div>
+            <div class="code-body">
+<pre><span class="kw">import</span> <span class="var">requests</span>
+
+<span class="cm"># Данные нового поста</span>
+<span class="var">new_post</span> <span class="op">=</span> {
+    <span class="str">"title"</span>: <span class="str">"Мой первый пост"</span>,
+    <span class="str">"body"</span>: <span class="str">"Привет, мир API!"</span>,
+    <span class="str">"userId"</span>: <span class="num">1</span>
+}
+
+<span class="cm"># Отправляем POST-запрос</span>
+<span class="var">response</span> <span class="op">=</span> <span class="var">requests</span>.<span class="fn">post</span>(
+    <span class="str">"https://jsonplaceholder.typicode.com/posts"</span>,
+    <span class="var">json</span><span class="op">=</span><span class="var">new_post</span>  <span class="cm"># автоматически ставит Content-Type: application/json</span>
+)
+
+<span class="fn">print</span>(<span class="var">response</span>.<span class="var">status_code</span>)  <span class="cm"># 201 (Created)</span>
+<span class="fn">print</span>(<span class="var">response</span>.<span class="fn">json</span>())
+<span class="cm"># {"title": "Мой первый пост", "body": "Привет, мир API!", "userId": 1, "id": 101}</span></pre>
+            </div>
+        </div>
+
+        <div class="warn-box">
+            <strong>json= vs data=</strong><br>
+            <code>json=</code> — отправляет словарь как JSON-строку и ставит заголовок <code>Content-Type: application/json</code>.<br>
+            <code>data=</code> — отправляет как форму (<code>application/x-www-form-urlencoded</code>). Для API почти всегда используй <code>json=</code>.
+        </div>
+    </div>
+
+    <!-- 6. Обработка ошибок -->
+    <div class="section">
+        <h2>6. Обработка ошибок</h2>
+        <p>Запрос может не удаться по разным причинам. Есть три уровня защиты — от простого к надёжному:</p>
+
+        <div class="topic-tabs">
+            <div class="topic-tab active" onclick="showTopic('err-status')">1. if/else</div>
+            <div class="topic-tab" onclick="showTopic('err-raise')">2. raise_for_status()</div>
+            <div class="topic-tab" onclick="showTopic('err-try')">3. try/except</div>
+        </div>
+
+        <div class="topic-content active" id="topic-err-status">
+            <p style="color:#b0b0cc; margin-bottom:12px;">Самый простой способ — проверить числовой код ответа через <code>if/else</code>:</p>
+            <div class="code-block" style="margin:0;">
+                <div class="code-body">
+<pre><span class="var">response</span> <span class="op">=</span> <span class="var">requests</span>.<span class="fn">get</span>(<span class="str">"https://jsonplaceholder.typicode.com/posts/999"</span>)
+
+<span class="cm"># Проверяем код вручную</span>
+<span class="kw">if</span> <span class="var">response</span>.<span class="var">status_code</span> <span class="op">==</span> <span class="num">200</span>:
+    <span class="fn">print</span>(<span class="str">"Успех!"</span>, <span class="var">response</span>.<span class="fn">json</span>())
+<span class="kw">elif</span> <span class="var">response</span>.<span class="var">status_code</span> <span class="op">==</span> <span class="num">404</span>:
+    <span class="fn">print</span>(<span class="str">"Не найдено!"</span>)
+<span class="kw">else</span>:
+    <span class="fn">print</span>(<span class="str">f"Ошибка: </span><span class="op">{</span><span class="var">response</span>.<span class="var">status_code</span><span class="op">}</span><span class="str">"</span>)</pre>
+                </div>
+            </div>
+            <div class="warn-box" style="margin-top:12px;">
+                <strong>Проблема:</strong> этот способ работает, только если сервер вообще ответил. Но что если сервер не доступен, отключился интернет или истекло время ожидания? Тогда <code>requests.get()</code> не вернёт <code>response</code> — программа упадёт с ошибкой ещё до <code>if</code>. Для таких случаев нужен <code>try/except</code> (вкладка 3).
+            </div>
+        </div>
+
+        <div class="topic-content" id="topic-err-raise">
+            <p style="color:#b0b0cc; margin-bottom:12px;"><code>raise_for_status()</code> — это короткая замена <code>if/else</code>. Вместо ручной проверки кода он делает всё сам: если статус 4xx или 5xx, метод <strong>останавливает программу</strong> и создаёт ошибку (исключение). Если статус успешный (200, 201 и т.д.) — ничего не делает, код идёт дальше.</p>
+            <div class="code-block" style="margin:0;">
+                <div class="code-body">
+<pre><span class="var">response</span> <span class="op">=</span> <span class="var">requests</span>.<span class="fn">get</span>(<span class="str">"https://jsonplaceholder.typicode.com/posts/999"</span>)
+
+<span class="cm"># Если статус 404 — программа остановится здесь с ошибкой:</span>
+<span class="cm"># requests.exceptions.HTTPError: 404 Client Error: Not Found</span>
+<span class="var">response</span>.<span class="fn">raise_for_status</span>()
+
+<span class="cm"># Эта строка выполнится ТОЛЬКО если статус был успешный (2xx)</span>
+<span class="var">data</span> <span class="op">=</span> <span class="var">response</span>.<span class="fn">json</span>()</pre>
+                </div>
+            </div>
+            <div class="info-box" style="margin-top:12px;">
+                <strong>Что значит «бросает исключение»?</strong> Программа прекращает выполнение и выводит красную ошибку в консоль, например:<br>
+                <code style="color:#e06c75;">requests.exceptions.HTTPError: 404 Client Error: Not Found for url: https://...</code><br><br>
+                Без <code>try/except</code> программа просто упадёт. С <code>try/except</code> (вкладка 3) — вы можете перехватить эту ошибку и обработать красиво.
+            </div>
+            <div class="warn-box" style="margin-top:12px;">
+                <strong>Та же проблема, что у if/else:</strong> если сервер не ответил вообще (нет интернета, таймаут), <code>raise_for_status()</code> не поможет — ошибка произойдёт раньше, на строке <code>requests.get()</code>. Поэтому <code>raise_for_status()</code> используют <strong>внутри</strong> <code>try/except</code>.
+            </div>
+        </div>
+
+        <div class="topic-content" id="topic-err-try">
+            <p style="color:#b0b0cc; margin-bottom:12px;"><code>try/except</code> — единственный способ, который ловит <strong>все</strong> виды ошибок: и плохой статус, и отсутствие интернета, и таймаут. Он не даёт программе упасть — вместо этого выполняет ваш код обработки:</p>
+            <div class="code-block" style="margin:0;">
+                <div class="code-body">
+<pre><span class="kw">import</span> <span class="var">requests</span>
+
+<span class="kw">try</span>: <span class="cm"># при ошибке в try выполнится первый подходящий except, остальные пропускаются</span>
+    <span class="cm"># Пробуем выполнить запрос (может упасть, если нет интернета)</span>
+    <span class="var">response</span> <span class="op">=</span> <span class="var">requests</span>.<span class="fn">get</span>(<span class="str">"https://api.example.com/data"</span>, <span class="var">timeout</span><span class="op">=</span><span class="num">5</span>)
+
+    <span class="cm"># Проверяем статус (может бросить HTTPError)</span>
+    <span class="var">response</span>.<span class="fn">raise_for_status</span>()
+
+    <span class="cm"># Если дошли сюда — всё хорошо, читаем данные</span>
+    <span class="var">data</span> <span class="op">=</span> <span class="var">response</span>.<span class="fn">json</span>()
+
+<span class="kw">except</span> <span class="var">requests</span>.<span class="var">exceptions</span>.<span class="var">Timeout</span>:
+    <span class="cm"># Сервер не ответил за 5 секунд</span>
+    <span class="fn">print</span>(<span class="str">"Сервер не отвечает (таймаут)"</span>)
+
+<span class="kw">except</span> <span class="var">requests</span>.<span class="var">exceptions</span>.<span class="var">HTTPError</span> <span class="kw">as</span> <span class="var">e</span>:
+    <span class="cm"># Сервер ответил, но статус 4xx/5xx (сюда попадает ошибка от raise_for_status)</span>
+    <span class="fn">print</span>(<span class="str">f"HTTP ошибка: </span><span class="op">{</span><span class="var">e</span><span class="op">}</span><span class="str">"</span>)
+
+<span class="kw">except</span> <span class="var">requests</span>.<span class="var">exceptions</span>.<span class="var">ConnectionError</span>:
+    <span class="cm"># Нет интернета или сервер не существует</span>
+    <span class="fn">print</span>(<span class="str">"Нет соединения с сервером"</span>)</pre>
+                </div>
+            </div>
+            <div class="info-box" style="margin-top:12px;">
+                <strong>Как это работает?</strong> Python пытается выполнить код внутри <code>try</code>. Если на любой строке возникает ошибка — он <strong>не падает</strong>, а прыгает в подходящий блок <code>except</code>. Например: если <code>raise_for_status()</code> бросил <code>HTTPError</code> — Python поймает его в блоке <code>except HTTPError</code> и выполнит <code>print</code> вместо падения.
+            </div>
+        </div>
+    </div>
+
+    <!-- 7. Интерактивная консоль -->
+    <div class="section">
+        <h2>7. Интерактивная песочница</h2>
+        <p>Попробуй разные запросы к тестовому API. Выбери метод, введи URL и нажми «Отправить»:</p>
+
+        <div class="console">
+            <div class="console-header">
+                <div class="console-dot r"></div>
+                <div class="console-dot y"></div>
+                <div class="console-dot g"></div>
+                <span class="console-title">HTTP Console</span>
+            </div>
+            <div class="console-body">
+                <div class="console-input-row">
+                    <select class="console-select" id="consoleMethod">
+                        <option value="GET">GET</option>
+                        <option value="POST">POST</option>
+                    </select>
+                    <input class="console-url" id="consoleUrl" value="https://jsonplaceholder.typicode.com/users/1" placeholder="URL...">
+                    <button class="console-send" id="consoleSend" onclick="sendRequest()">Отправить</button>
+                </div>
+
+                <div id="consolePostBody" style="display:none; margin-bottom:12px;">
+                    <textarea class="console-url" id="consoleBody" rows="3" style="width:100%; resize:vertical;"
+                        placeholder='{"title": "Test", "body": "Hello", "userId": 1}'></textarea>
+                </div>
+
+                <div class="console-output" id="consoleOutput"></div>
+            </div>
+        </div>
+
+        <div class="info-box">
+            <strong>Попробуй эти URL:</strong><br>
+            <code>/users/1</code> — пользователь #1<br>
+            <code>/posts?userId=1</code> — посты пользователя #1<br>
+            <code>/comments?postId=1</code> — комментарии к посту #1<br>
+            <code>/users/999</code> — несуществующий пользователь (пустой ответ)
+        </div>
+    </div>
+
+    <!-- 8. Разные подходы к веб-сервисам -->
+    <div class="section">
+        <h2>8. А ведь есть и другие подходы</h2>
+        <p>Пора признаться: <strong>всё, что мы делали до этого — <code>requests.get()</code>, JSON, HTTP-методы, status codes — это конкретно про REST</strong>. Мы говорили «веб-сервис», но на самом деле работали именно с REST API. Причина простая: REST — <span class="key">самый популярный стиль в вебе</span>, на нём работает подавляющее большинство публичных API. Но он не единственный.</p>
+
+        <div class="analogy-card">
+            <div class="icon">🛣️</div>
+            <h4>HTTP — это дорога. REST — только один способ по ней ездить.</h4>
+            <p style="color: #b0b0cc; margin: 0; line-height: 1.8;">
+                По одной и той же «дороге» (HTTP) можно гонять на спортивной машине (REST), везти тяжёлый контейнер (SOAP), ехать поездом по рельсам (gRPC) или везти ровно столько груза, сколько запросил клиент (GraphQL). Все они — веб-сервисы, но «правила вождения» у них разные.
+            </p>
+        </div>
+
+        <p>Вот 5 главных подходов, с которыми ты можешь столкнуться в дикой природе:</p>
+
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 20px 0;">
+            <div style="background: rgba(167,139,250,0.08); border: 1px solid rgba(167,139,250,0.25); border-radius: 12px; padding: 18px;">
+                <strong style="color: #a78bfa; font-size: 15px;">🌐 REST</strong>
+                <p style="color: #99bbdd; font-size: 13px; margin-top: 6px; line-height: 1.6;">
+                    Ресурсы + HTTP-методы + JSON. Простой, популярный, поддерживается везде. <em>То, что мы учили.</em>
+                </p>
+            </div>
+            <div style="background: rgba(229,192,123,0.08); border: 1px solid rgba(229,192,123,0.25); border-radius: 12px; padding: 18px;">
+                <strong style="color: #e5c07b; font-size: 15px;">📜 SOAP</strong>
+                <p style="color: #99bbdd; font-size: 13px; margin-top: 6px; line-height: 1.6;">
+                    XML в строгом «конверте», жёсткий контракт (WSDL). Тяжёлый, но надёжный. Живёт в банках и госсекторе.
+                </p>
+            </div>
+            <div style="background: rgba(152,195,121,0.08); border: 1px solid rgba(152,195,121,0.25); border-radius: 12px; padding: 18px;">
+                <strong style="color: #98c379; font-size: 15px;">⚡ gRPC</strong>
+                <p style="color: #99bbdd; font-size: 13px; margin-top: 6px; line-height: 1.6;">
+                    Бинарный протокол от Google. Протофайлы, автогенерация клиента, очень быстрый. Любимчик микросервисов.
+                </p>
+            </div>
+            <div style="background: rgba(126,184,255,0.08); border: 1px solid rgba(126,184,255,0.25); border-radius: 12px; padding: 18px;">
+                <strong style="color: #7eb8ff; font-size: 15px;">🎯 GraphQL</strong>
+                <p style="color: #99bbdd; font-size: 13px; margin-top: 6px; line-height: 1.6;">
+                    Один эндпоинт. Клиент сам описывает, какие поля ему нужны — сервер возвращает ровно столько.
+                </p>
+            </div>
+            <div style="background: rgba(224,108,117,0.08); border: 1px solid rgba(224,108,117,0.25); border-radius: 12px; padding: 18px; grid-column: 1 / -1;">
+                <strong style="color: #e06c75; font-size: 15px;">🔌 WebSocket</strong>
+                <p style="color: #99bbdd; font-size: 13px; margin-top: 6px; line-height: 1.6;">
+                    Двусторонняя постоянная связь. Сервер может сам отправлять сообщения клиенту. Чаты, биржи, игры.
+                </p>
+            </div>
+        </div>
+
+        <h3 style="margin-top: 32px;">Как это выглядит в коде</h3>
+        <p>Давай посмотрим, как одна и та же задача — «получить данные о пользователе с ID=1» — выглядит в каждом из подходов:</p>
+
+        <div class="topic-tabs">
+            <div class="topic-tab active" onclick="showTopic('api-rest')">REST</div>
+            <div class="topic-tab" onclick="showTopic('api-soap')">SOAP</div>
+            <div class="topic-tab" onclick="showTopic('api-grpc')">gRPC</div>
+            <div class="topic-tab" onclick="showTopic('api-graphql')">GraphQL</div>
+            <div class="topic-tab" onclick="showTopic('api-ws')">WebSocket</div>
+        </div>
+
+        <!-- REST -->
+        <div class="topic-content active" id="topic-api-rest">
+            <p style="color:#b0b0cc; margin-bottom:12px;"><strong style="color:#a78bfa;">Основная идея:</strong> каждый объект в системе — это <em>ресурс</em> со своим URL. Чтобы что-то с ним сделать, шлёшь HTTP-запрос с нужным методом. Ответ приходит в JSON.</p>
+            <div class="code-block" style="margin:0;">
+                <div class="code-header"><span>Python + requests</span><button class="code-copy" onclick="copyCode(this)">Копировать</button></div>
+                <div class="code-body">
+<pre><span class="kw">import</span> <span class="var">requests</span>
+
+<span class="var">response</span> <span class="op">=</span> <span class="var">requests</span>.<span class="fn">get</span>(<span class="str">"https://api.example.com/users/1"</span>)
+<span class="var">user</span> <span class="op">=</span> <span class="var">response</span>.<span class="fn">json</span>()
+<span class="fn">print</span>(<span class="var">user</span>[<span class="str">"name"</span>])  <span class="cm"># "Иван Иванов"</span></pre>
+                </div>
+            </div>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px;">
+                <div style="background: rgba(152,195,121,0.06); border: 1px solid rgba(152,195,121,0.25); border-radius: 10px; padding: 14px;">
+                    <strong style="color: #98c379; font-size: 13px;">➕ Плюсы</strong>
+                    <ul style="color:#99bbdd; font-size:13px; margin:8px 0 0 18px; line-height:1.7;">
+                        <li>Простота — работает из любого языка и браузера</li>
+                        <li>Человекочитаемый JSON</li>
+                        <li>Кэшируется через обычный HTTP-кэш</li>
+                        <li>Огромная экосистема, все знают</li>
+                    </ul>
+                </div>
+                <div style="background: rgba(224,108,117,0.06); border: 1px solid rgba(224,108,117,0.25); border-radius: 10px; padding: 14px;">
+                    <strong style="color: #e06c75; font-size: 13px;">➖ Минусы</strong>
+                    <ul style="color:#99bbdd; font-size:13px; margin:8px 0 0 18px; line-height:1.7;">
+                        <li>Нет строгого контракта — ответ может внезапно измениться</li>
+                        <li>Часто приходит лишних данных (over-fetching)</li>
+                        <li>Для одной страницы нужно несколько запросов</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+
+        <!-- SOAP -->
+        <div class="topic-content" id="topic-api-soap">
+            <p style="color:#b0b0cc; margin-bottom:12px;"><strong style="color:#e5c07b;">Основная идея:</strong> всё через XML. Запрос и ответ оборачиваются в специальный «конверт» (<code>&lt;soap:Envelope&gt;</code>). Сервер заранее публикует контракт в виде XML-файла WSDL, по которому клиент знает все доступные операции и формат данных.</p>
+            <div class="code-block" style="margin:0;">
+                <div class="code-header"><span>Что уходит по сети (XML)</span><button class="code-copy" onclick="copyCode(this)">Копировать</button></div>
+                <div class="code-body">
+<pre><span class="op">&lt;</span><span class="kw">soap:Envelope</span> <span class="var">xmlns:soap</span><span class="op">=</span><span class="str">"http://schemas.xmlsoap.org/soap/envelope/"</span><span class="op">&gt;</span>
+  <span class="op">&lt;</span><span class="kw">soap:Body</span><span class="op">&gt;</span>
+    <span class="op">&lt;</span><span class="kw">GetUser</span> <span class="var">xmlns</span><span class="op">=</span><span class="str">"http://example.com/users"</span><span class="op">&gt;</span>
+      <span class="op">&lt;</span><span class="kw">id</span><span class="op">&gt;</span><span class="num">1</span><span class="op">&lt;/</span><span class="kw">id</span><span class="op">&gt;</span>
+    <span class="op">&lt;/</span><span class="kw">GetUser</span><span class="op">&gt;</span>
+  <span class="op">&lt;/</span><span class="kw">soap:Body</span><span class="op">&gt;</span>
+<span class="op">&lt;/</span><span class="kw">soap:Envelope</span><span class="op">&gt;</span></pre>
+                </div>
+            </div>
+            <div class="code-block" style="margin:12px 0 0;">
+                <div class="code-header"><span>Python + zeep</span><button class="code-copy" onclick="copyCode(this)">Копировать</button></div>
+                <div class="code-body">
+<pre><span class="kw">from</span> <span class="var">zeep</span> <span class="kw">import</span> <span class="var">Client</span>
+
+<span class="cm"># zeep сам читает WSDL и генерирует клиент с методами</span>
+<span class="var">client</span> <span class="op">=</span> <span class="fn">Client</span>(<span class="str">"http://example.com/users?wsdl"</span>)
+<span class="var">user</span> <span class="op">=</span> <span class="var">client</span>.<span class="var">service</span>.<span class="fn">GetUser</span>(<span class="var">id</span><span class="op">=</span><span class="num">1</span>)
+<span class="fn">print</span>(<span class="var">user</span>.<span class="var">name</span>)</pre>
+                </div>
+            </div>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px;">
+                <div style="background: rgba(152,195,121,0.06); border: 1px solid rgba(152,195,121,0.25); border-radius: 10px; padding: 14px;">
+                    <strong style="color: #98c379; font-size: 13px;">➕ Плюсы</strong>
+                    <ul style="color:#99bbdd; font-size:13px; margin:8px 0 0 18px; line-height:1.7;">
+                        <li>Жёсткий контракт (WSDL) — клиент знает заранее всё</li>
+                        <li>Встроенные стандарты безопасности (WS-Security)</li>
+                        <li>Поддержка транзакций, очередей сообщений</li>
+                        <li>Может работать не только по HTTP</li>
+                    </ul>
+                </div>
+                <div style="background: rgba(224,108,117,0.06); border: 1px solid rgba(224,108,117,0.25); border-radius: 10px; padding: 14px;">
+                    <strong style="color: #e06c75; font-size: 13px;">➖ Минусы</strong>
+                    <ul style="color:#99bbdd; font-size:13px; margin:8px 0 0 18px; line-height:1.7;">
+                        <li>Тяжёлый — XML-конверт занимает много места</li>
+                        <li>Сложно отлаживать</li>
+                        <li>Почти мёртв в публичном вебе</li>
+                        <li>Из браузера напрямую работать очень больно</li>
+                    </ul>
+                </div>
+            </div>
+            <div class="info-box" style="margin-top:14px;">
+                <strong>Где встретишь:</strong> банки, страховые, госуслуги, старые корпоративные интеграции (1С, SAP). Если видишь URL с <code>?wsdl</code> на конце — это SOAP.
+            </div>
+        </div>
+
+        <!-- gRPC -->
+        <div class="topic-content" id="topic-api-grpc">
+            <p style="color:#b0b0cc; margin-bottom:12px;"><strong style="color:#98c379;">Основная идея:</strong> сначала описываешь сервис в специальном файле <code>.proto</code> (Protocol Buffers). Из этого файла автоматически генерируется клиент и сервер — сразу для любого языка. Данные передаются в бинарном формате, поэтому это <em>очень быстро</em>.</p>
+            <div class="code-block" style="margin:0;">
+                <div class="code-header"><span>users.proto — контракт</span><button class="code-copy" onclick="copyCode(this)">Копировать</button></div>
+                <div class="code-body">
+<pre><span class="kw">syntax</span> <span class="op">=</span> <span class="str">"proto3"</span>;
+
+<span class="kw">service</span> <span class="var">UserService</span> {
+  <span class="kw">rpc</span> <span class="fn">GetUser</span>(<span class="var">UserRequest</span>) <span class="kw">returns</span> (<span class="var">User</span>);
+}
+
+<span class="kw">message</span> <span class="var">UserRequest</span> {
+  <span class="kw">int32</span> <span class="var">id</span> <span class="op">=</span> <span class="num">1</span>;
+}
+
+<span class="kw">message</span> <span class="var">User</span> {
+  <span class="kw">int32</span> <span class="var">id</span> <span class="op">=</span> <span class="num">1</span>;
+  <span class="kw">string</span> <span class="var">name</span> <span class="op">=</span> <span class="num">2</span>;
+  <span class="kw">string</span> <span class="var">email</span> <span class="op">=</span> <span class="num">3</span>;
+}</pre>
+                </div>
+            </div>
+            <div class="code-block" style="margin:12px 0 0;">
+                <div class="code-header"><span>Python + grpc</span><button class="code-copy" onclick="copyCode(this)">Копировать</button></div>
+                <div class="code-body">
+<pre><span class="kw">import</span> <span class="var">grpc</span>
+<span class="kw">import</span> <span class="var">users_pb2</span>, <span class="var">users_pb2_grpc</span>  <span class="cm"># автогенерированные файлы</span>
+
+<span class="var">channel</span> <span class="op">=</span> <span class="var">grpc</span>.<span class="fn">insecure_channel</span>(<span class="str">"localhost:50051"</span>)
+<span class="var">stub</span> <span class="op">=</span> <span class="var">users_pb2_grpc</span>.<span class="fn">UserServiceStub</span>(<span class="var">channel</span>)
+
+<span class="var">user</span> <span class="op">=</span> <span class="var">stub</span>.<span class="fn">GetUser</span>(<span class="var">users_pb2</span>.<span class="fn">UserRequest</span>(<span class="var">id</span><span class="op">=</span><span class="num">1</span>))
+<span class="fn">print</span>(<span class="var">user</span>.<span class="var">name</span>)</pre>
+                </div>
+            </div>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px;">
+                <div style="background: rgba(152,195,121,0.06); border: 1px solid rgba(152,195,121,0.25); border-radius: 10px; padding: 14px;">
+                    <strong style="color: #98c379; font-size: 13px;">➕ Плюсы</strong>
+                    <ul style="color:#99bbdd; font-size:13px; margin:8px 0 0 18px; line-height:1.7;">
+                        <li>Очень быстро (бинарный протокол, HTTP/2)</li>
+                        <li>Строгая типизация — ошибки ловятся при компиляции</li>
+                        <li>Автогенерация клиента на любом языке</li>
+                        <li>Поддержка стримов (множественных ответов на один запрос)</li>
+                    </ul>
+                </div>
+                <div style="background: rgba(224,108,117,0.06); border: 1px solid rgba(224,108,117,0.25); border-radius: 10px; padding: 14px;">
+                    <strong style="color: #e06c75; font-size: 13px;">➖ Минусы</strong>
+                    <ul style="color:#99bbdd; font-size:13px; margin:8px 0 0 18px; line-height:1.7;">
+                        <li>Не работает из браузера напрямую (нужен gRPC-Web)</li>
+                        <li>Бинарный формат — глазами в консоли не посмотришь</li>
+                        <li>Требует инфраструктуру (proto-компилятор, версионирование)</li>
+                    </ul>
+                </div>
+            </div>
+            <div class="info-box" style="margin-top:14px;">
+                <strong>Где встретишь:</strong> внутри компаний — между микросервисами. Google, Netflix, Uber, Yandex. Для публичного API почти никогда.
+            </div>
+        </div>
+
+        <!-- GraphQL -->
+        <div class="topic-content" id="topic-api-graphql">
+            <p style="color:#b0b0cc; margin-bottom:12px;"><strong style="color:#7eb8ff;">Основная идея:</strong> один-единственный эндпоинт (обычно <code>/graphql</code>). Ты шлёшь на него POST с <em>запросом на своём языке</em>, в котором перечисляешь ровно те поля, которые хочешь получить. Сервер возвращает ровно столько, сколько ты попросил — ни больше, ни меньше.</p>
+            <div class="code-block" style="margin:0;">
+                <div class="code-header"><span>GraphQL-запрос (в теле POST)</span><button class="code-copy" onclick="copyCode(this)">Копировать</button></div>
+                <div class="code-body">
+<pre><span class="kw">query</span> {
+  <span class="fn">user</span>(<span class="var">id</span>: <span class="num">1</span>) {
+    <span class="var">name</span>
+    <span class="var">email</span>
+    <span class="var">posts</span> {        <span class="cm"># сразу подтянули связанные посты</span>
+      <span class="var">title</span>
+    }
+  }
+}</pre>
+                </div>
+            </div>
+            <div class="code-block" style="margin:12px 0 0;">
+                <div class="code-header"><span>Python + requests</span><button class="code-copy" onclick="copyCode(this)">Копировать</button></div>
+                <div class="code-body">
+<pre><span class="kw">import</span> <span class="var">requests</span>
+
+<span class="var">query</span> <span class="op">=</span> <span class="str">"""
+query {
+  user(id: 1) {
+    name
+    email
+  }
+}
+"""</span>
+
+<span class="var">response</span> <span class="op">=</span> <span class="var">requests</span>.<span class="fn">post</span>(
+    <span class="str">"https://api.example.com/graphql"</span>,
+    <span class="var">json</span><span class="op">=</span>{<span class="str">"query"</span>: <span class="var">query</span>}
+)
+<span class="var">user</span> <span class="op">=</span> <span class="var">response</span>.<span class="fn">json</span>()[<span class="str">"data"</span>][<span class="str">"user"</span>]
+<span class="fn">print</span>(<span class="var">user</span>[<span class="str">"name"</span>])</pre>
+                </div>
+            </div>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px;">
+                <div style="background: rgba(152,195,121,0.06); border: 1px solid rgba(152,195,121,0.25); border-radius: 10px; padding: 14px;">
+                    <strong style="color: #98c379; font-size: 13px;">➕ Плюсы</strong>
+                    <ul style="color:#99bbdd; font-size:13px; margin:8px 0 0 18px; line-height:1.7;">
+                        <li>Нет over-fetching — берёшь ровно нужное</li>
+                        <li>Связанные данные за один запрос вместо 10</li>
+                        <li>Сильная типизация, автогенерация документации</li>
+                        <li>Клиент не зависит от изменений сервера</li>
+                    </ul>
+                </div>
+                <div style="background: rgba(224,108,117,0.06); border: 1px solid rgba(224,108,117,0.25); border-radius: 10px; padding: 14px;">
+                    <strong style="color: #e06c75; font-size: 13px;">➖ Минусы</strong>
+                    <ul style="color:#99bbdd; font-size:13px; margin:8px 0 0 18px; line-height:1.7;">
+                        <li>Сложнее кэшировать (всё через POST)</li>
+                        <li>Клиент может случайно запросить тяжёлый запрос</li>
+                        <li>Сервер сложнее писать</li>
+                        <li>Файлы и бинарные данные — боль</li>
+                    </ul>
+                </div>
+            </div>
+            <div class="info-box" style="margin-top:14px;">
+                <strong>Где встретишь:</strong> GitHub API v4, Shopify, Facebook (они его и придумали), современные фронтенды со сложными данными (React/Vue).
+            </div>
+        </div>
+
+        <!-- WebSocket -->
+        <div class="topic-content" id="topic-api-ws">
+            <p style="color:#b0b0cc; margin-bottom:12px;"><strong style="color:#e06c75;">Основная идея:</strong> в REST клиент всегда начинает разговор, сервер отвечает — и на этом всё. WebSocket ломает эту модель: клиент и сервер <em>держат постоянное открытое соединение</em> и могут в любой момент отправлять друг другу сообщения. Идеально, когда сервер сам должен что-то «пушить» клиенту.</p>
+            <div class="code-block" style="margin:0;">
+                <div class="code-header"><span>Python + websockets</span><button class="code-copy" onclick="copyCode(this)">Копировать</button></div>
+                <div class="code-body">
+<pre><span class="kw">import</span> <span class="var">asyncio</span>
+<span class="kw">import</span> <span class="var">websockets</span>
+<span class="kw">import</span> <span class="var">json</span>
+
+<span class="kw">async def</span> <span class="fn">chat</span>():
+    <span class="kw">async with</span> <span class="var">websockets</span>.<span class="fn">connect</span>(<span class="str">"wss://chat.example.com"</span>) <span class="kw">as</span> <span class="var">ws</span>:
+        <span class="cm"># Отправляем сообщение</span>
+        <span class="kw">await</span> <span class="var">ws</span>.<span class="fn">send</span>(<span class="var">json</span>.<span class="fn">dumps</span>({<span class="str">"type"</span>: <span class="str">"hello"</span>}))
+
+        <span class="cm"># Слушаем сервер бесконечно — он может прислать что-то в любой момент</span>
+        <span class="kw">async for</span> <span class="var">message</span> <span class="kw">in</span> <span class="var">ws</span>:
+            <span class="var">data</span> <span class="op">=</span> <span class="var">json</span>.<span class="fn">loads</span>(<span class="var">message</span>)
+            <span class="fn">print</span>(<span class="str">f"Новое событие: </span><span class="op">{</span><span class="var">data</span><span class="op">}</span><span class="str">"</span>)
+
+<span class="var">asyncio</span>.<span class="fn">run</span>(<span class="fn">chat</span>())</pre>
+                </div>
+            </div>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px;">
+                <div style="background: rgba(152,195,121,0.06); border: 1px solid rgba(152,195,121,0.25); border-radius: 10px; padding: 14px;">
+                    <strong style="color: #98c379; font-size: 13px;">➕ Плюсы</strong>
+                    <ul style="color:#99bbdd; font-size:13px; margin:8px 0 0 18px; line-height:1.7;">
+                        <li>Сервер может сам слать данные — мгновенные обновления</li>
+                        <li>Минимум накладных расходов на заголовки</li>
+                        <li>Настоящий real-time</li>
+                    </ul>
+                </div>
+                <div style="background: rgba(224,108,117,0.06); border: 1px solid rgba(224,108,117,0.25); border-radius: 10px; padding: 14px;">
+                    <strong style="color: #e06c75; font-size: 13px;">➖ Минусы</strong>
+                    <ul style="color:#99bbdd; font-size:13px; margin:8px 0 0 18px; line-height:1.7;">
+                        <li>Сложнее масштабировать (соединения живут долго)</li>
+                        <li>Нет HTTP-кэша и стандартных кодов ответов</li>
+                        <li>Обработка обрывов связи — на тебе</li>
+                        <li>Оверкилл для простых запрос-ответ сценариев</li>
+                    </ul>
+                </div>
+            </div>
+            <div class="info-box" style="margin-top:14px;">
+                <strong>Где встретишь:</strong> чаты и мессенджеры, онлайн-игры, биржевые котировки, уведомления в реальном времени, совместное редактирование документов (Google Docs, Figma).
+            </div>
+        </div>
+
+        <h3 style="margin-top: 40px;">Подробное сравнение</h3>
+        <p>А теперь собрём всё в одну большую таблицу, чтобы картинка сложилась:</p>
+
+        <div style="overflow-x: auto; margin: 18px 0;">
+            <table style="width: 100%; border-collapse: collapse; font-size: 13px; min-width: 720px;">
+                <thead>
+                    <tr style="background: rgba(126,184,255,0.08);">
+                        <th style="padding: 12px; text-align: left; border-bottom: 2px solid #2a2a4a; color: #b0b0cc;">Признак</th>
+                        <th style="padding: 12px; text-align: left; border-bottom: 2px solid #2a2a4a; color: #a78bfa;">REST</th>
+                        <th style="padding: 12px; text-align: left; border-bottom: 2px solid #2a2a4a; color: #e5c07b;">SOAP</th>
+                        <th style="padding: 12px; text-align: left; border-bottom: 2px solid #2a2a4a; color: #98c379;">gRPC</th>
+                        <th style="padding: 12px; text-align: left; border-bottom: 2px solid #2a2a4a; color: #7eb8ff;">GraphQL</th>
+                        <th style="padding: 12px; text-align: left; border-bottom: 2px solid #2a2a4a; color: #e06c75;">WebSocket</th>
+                    </tr>
+                </thead>
+                <tbody style="color: #b0b0cc;">
+                    <tr>
+                        <td style="padding: 10px 12px; border-bottom: 1px solid #1a1a3a;"><strong>Транспорт</strong></td>
+                        <td style="padding: 10px 12px; border-bottom: 1px solid #1a1a3a;">HTTP/1.1</td>
+                        <td style="padding: 10px 12px; border-bottom: 1px solid #1a1a3a;">HTTP, SMTP и др.</td>
+                        <td style="padding: 10px 12px; border-bottom: 1px solid #1a1a3a;">HTTP/2</td>
+                        <td style="padding: 10px 12px; border-bottom: 1px solid #1a1a3a;">HTTP/1.1</td>
+                        <td style="padding: 10px 12px; border-bottom: 1px solid #1a1a3a;">WS (поверх HTTP)</td>
+                    </tr>
+                    <tr>
+                        <td style="padding: 10px 12px; border-bottom: 1px solid #1a1a3a;"><strong>Формат</strong></td>
+                        <td style="padding: 10px 12px; border-bottom: 1px solid #1a1a3a;">JSON</td>
+                        <td style="padding: 10px 12px; border-bottom: 1px solid #1a1a3a;">XML</td>
+                        <td style="padding: 10px 12px; border-bottom: 1px solid #1a1a3a;">Protobuf (бинарный)</td>
+                        <td style="padding: 10px 12px; border-bottom: 1px solid #1a1a3a;">JSON</td>
+                        <td style="padding: 10px 12px; border-bottom: 1px solid #1a1a3a;">Любой (часто JSON)</td>
+                    </tr>
+                    <tr>
+                        <td style="padding: 10px 12px; border-bottom: 1px solid #1a1a3a;"><strong>Контракт</strong></td>
+                        <td style="padding: 10px 12px; border-bottom: 1px solid #1a1a3a;">Нет (OpenAPI опционально)</td>
+                        <td style="padding: 10px 12px; border-bottom: 1px solid #1a1a3a;">WSDL (жёсткий)</td>
+                        <td style="padding: 10px 12px; border-bottom: 1px solid #1a1a3a;">.proto (жёсткий)</td>
+                        <td style="padding: 10px 12px; border-bottom: 1px solid #1a1a3a;">GraphQL schema</td>
+                        <td style="padding: 10px 12px; border-bottom: 1px solid #1a1a3a;">Нет</td>
+                    </tr>
+                    <tr>
+                        <td style="padding: 10px 12px; border-bottom: 1px solid #1a1a3a;"><strong>Направление</strong></td>
+                        <td style="padding: 10px 12px; border-bottom: 1px solid #1a1a3a;">Клиент → Сервер</td>
+                        <td style="padding: 10px 12px; border-bottom: 1px solid #1a1a3a;">Клиент → Сервер</td>
+                        <td style="padding: 10px 12px; border-bottom: 1px solid #1a1a3a;">Двустороннее (стримы)</td>
+                        <td style="padding: 10px 12px; border-bottom: 1px solid #1a1a3a;">Клиент → Сервер</td>
+                        <td style="padding: 10px 12px; border-bottom: 1px solid #1a1a3a;">Двустороннее</td>
+                    </tr>
+                    <tr>
+                        <td style="padding: 10px 12px; border-bottom: 1px solid #1a1a3a;"><strong>Состояние</strong></td>
+                        <td style="padding: 10px 12px; border-bottom: 1px solid #1a1a3a;">Stateless</td>
+                        <td style="padding: 10px 12px; border-bottom: 1px solid #1a1a3a;">Может быть stateful</td>
+                        <td style="padding: 10px 12px; border-bottom: 1px solid #1a1a3a;">Stateless</td>
+                        <td style="padding: 10px 12px; border-bottom: 1px solid #1a1a3a;">Stateless</td>
+                        <td style="padding: 10px 12px; border-bottom: 1px solid #1a1a3a;">Stateful (соединение)</td>
+                    </tr>
+                    <tr>
+                        <td style="padding: 10px 12px; border-bottom: 1px solid #1a1a3a;"><strong>Скорость</strong></td>
+                        <td style="padding: 10px 12px; border-bottom: 1px solid #1a1a3a;">⭐⭐⭐</td>
+                        <td style="padding: 10px 12px; border-bottom: 1px solid #1a1a3a;">⭐</td>
+                        <td style="padding: 10px 12px; border-bottom: 1px solid #1a1a3a;">⭐⭐⭐⭐⭐</td>
+                        <td style="padding: 10px 12px; border-bottom: 1px solid #1a1a3a;">⭐⭐⭐</td>
+                        <td style="padding: 10px 12px; border-bottom: 1px solid #1a1a3a;">⭐⭐⭐⭐</td>
+                    </tr>
+                    <tr>
+                        <td style="padding: 10px 12px; border-bottom: 1px solid #1a1a3a;"><strong>Простота</strong></td>
+                        <td style="padding: 10px 12px; border-bottom: 1px solid #1a1a3a;">⭐⭐⭐⭐⭐</td>
+                        <td style="padding: 10px 12px; border-bottom: 1px solid #1a1a3a;">⭐</td>
+                        <td style="padding: 10px 12px; border-bottom: 1px solid #1a1a3a;">⭐⭐</td>
+                        <td style="padding: 10px 12px; border-bottom: 1px solid #1a1a3a;">⭐⭐⭐</td>
+                        <td style="padding: 10px 12px; border-bottom: 1px solid #1a1a3a;">⭐⭐</td>
+                    </tr>
+                    <tr>
+                        <td style="padding: 10px 12px; border-bottom: 1px solid #1a1a3a;"><strong>Из браузера</strong></td>
+                        <td style="padding: 10px 12px; border-bottom: 1px solid #1a1a3a; color: #98c379;">✓ Легко</td>
+                        <td style="padding: 10px 12px; border-bottom: 1px solid #1a1a3a; color: #e5c07b;">~ Больно</td>
+                        <td style="padding: 10px 12px; border-bottom: 1px solid #1a1a3a; color: #e06c75;">✗ Нет (нужен gRPC-Web)</td>
+                        <td style="padding: 10px 12px; border-bottom: 1px solid #1a1a3a; color: #98c379;">✓ Легко</td>
+                        <td style="padding: 10px 12px; border-bottom: 1px solid #1a1a3a; color: #98c379;">✓ Легко</td>
+                    </tr>
+                    <tr>
+                        <td style="padding: 10px 12px; border-bottom: 1px solid #1a1a3a;"><strong>Кэшируется</strong></td>
+                        <td style="padding: 10px 12px; border-bottom: 1px solid #1a1a3a; color: #98c379;">✓ Да</td>
+                        <td style="padding: 10px 12px; border-bottom: 1px solid #1a1a3a; color: #e06c75;">✗</td>
+                        <td style="padding: 10px 12px; border-bottom: 1px solid #1a1a3a; color: #e06c75;">✗</td>
+                        <td style="padding: 10px 12px; border-bottom: 1px solid #1a1a3a; color: #e5c07b;">~ Сложно</td>
+                        <td style="padding: 10px 12px; border-bottom: 1px solid #1a1a3a; color: #e06c75;">✗</td>
+                    </tr>
+                    <tr>
+                        <td style="padding: 10px 12px;"><strong>Популярность в 2026</strong></td>
+                        <td style="padding: 10px 12px; color: #98c379;">Огромная</td>
+                        <td style="padding: 10px 12px; color: #e5c07b;">Нишевая (legacy)</td>
+                        <td style="padding: 10px 12px; color: #98c379;">Растёт (микросервисы)</td>
+                        <td style="padding: 10px 12px; color: #98c379;">Большая (фронтенд)</td>
+                        <td style="padding: 10px 12px; color: #98c379;">Большая (real-time)</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <h3 style="margin-top: 40px;">Когда что выбирать</h3>
+        <p>Если завтра ты будешь проектировать свой сервис, вот грубая шпаргалка:</p>
+
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 20px 0;">
+            <div style="background: rgba(167,139,250,0.06); border-left: 3px solid #a78bfa; border-radius: 8px; padding: 16px 18px;">
+                <strong style="color: #a78bfa; font-size: 14px;">Бери REST, если…</strong>
+                <p style="color: #99bbdd; font-size: 13px; margin-top: 6px; line-height: 1.6;">
+                    …делаешь публичное API для внешних пользователей, нужно работать из браузера, команда маленькая, данные простые. <em>В 80% случаев — это твой выбор.</em>
+                </p>
+            </div>
+            <div style="background: rgba(152,195,121,0.06); border-left: 3px solid #98c379; border-radius: 8px; padding: 16px 18px;">
+                <strong style="color: #98c379; font-size: 14px;">Бери gRPC, если…</strong>
+                <p style="color: #99bbdd; font-size: 13px; margin-top: 6px; line-height: 1.6;">
+                    …это внутренний сервис между микросервисами, важна скорость, команды готовы поддерживать proto-файлы. Идеально для Go / Java / C++ бэкендов.
+                </p>
+            </div>
+            <div style="background: rgba(126,184,255,0.06); border-left: 3px solid #7eb8ff; border-radius: 8px; padding: 16px 18px;">
+                <strong style="color: #7eb8ff; font-size: 14px;">Бери GraphQL, если…</strong>
+                <p style="color: #99bbdd; font-size: 13px; margin-top: 6px; line-height: 1.6;">
+                    …у тебя сложный фронтенд с кучей связанных сущностей, разные клиенты хотят разные поля, надоело делать по 5 REST-запросов для одного экрана.
+                </p>
+            </div>
+            <div style="background: rgba(224,108,117,0.06); border-left: 3px solid #e06c75; border-radius: 8px; padding: 16px 18px;">
+                <strong style="color: #e06c75; font-size: 14px;">Бери WebSocket, если…</strong>
+                <p style="color: #99bbdd; font-size: 13px; margin-top: 6px; line-height: 1.6;">
+                    …сервер должен сам что-то рассказывать клиенту без запроса: чат, биржа, онлайн-игра, совместное редактирование, пуши.
+                </p>
+            </div>
+            <div style="background: rgba(229,192,123,0.06); border-left: 3px solid #e5c07b; border-radius: 8px; padding: 16px 18px; grid-column: 1 / -1;">
+                <strong style="color: #e5c07b; font-size: 14px;">Бери SOAP, если…</strong>
+                <p style="color: #99bbdd; font-size: 13px; margin-top: 6px; line-height: 1.6;">
+                    …клиент (банк / госструктура / старая корпсистема) прямо сказал «у нас SOAP», и ты не можешь это поменять. <strong>Для новых проектов SOAP почти никто не выбирает.</strong>
+                </p>
+            </div>
+        </div>
+
+        <div class="analogy-card">
+            <div class="icon">🎯</div>
+            <h4>Главный вывод</h4>
+            <p style="color: #b0b0cc; margin: 0; line-height: 1.8;">
+                <strong style="color: #a78bfa;">REST — это не синоним веб-сервиса</strong>, а один из способов его реализовать. Самый популярный, самый простой, самый поддерживаемый — поэтому мы весь курс учили именно его. Но в реальном мире ты встретишь и SOAP (в банке), и gRPC (на работе внутри компании), и GraphQL (на современном фронтенде), и WebSocket (в чате). Теперь ты знаешь, как они выглядят и чем отличаются — это уже половина дела.
+            </p>
+        </div>
+
+        <div class="info-box">
+            <strong>Историческая сноска:</strong> в начале 2000-х под словом «web services» понимали именно SOAP — это был официальный стандарт W3C. Поэтому в старых книгах и на собеседованиях у сеньоров можно встретить противопоставление «<em>web services vs REST</em>» — там «web services» = SOAP. Сейчас это уже обобщающий термин, и REST считается его разновидностью.
+        </div>
+    </div>
+
+    <!-- ===== ЗАДАНИЯ ===== -->
+
+    <!-- Task 1: Quiz — params -->
+    <div class="section" id="sec-task1">
+        <div class="task-block">
+            <div class="task-label">Задание 1</div>
+            <h3>Как правильно передать параметры?</h3>
+            <p>Нужно получить комментарии к посту #3. Какой вариант правильный?</p>
+            <div class="quiz-options">
+                <div class="quiz-option" onclick="checkQuiz(this, false, 1, 'Параметры передаются как словарь, а не строкой в аргументе params.')">
+                    <code>requests.get("https://api.com/comments", params="postId=3")</code>
+                </div>
+                <div class="quiz-option" onclick="checkQuiz(this, true, 1, 'Верно! Словарь params автоматически формирует строку ?postId=3 в URL.')">
+                    <code>requests.get("https://api.com/comments", params={"postId": 3})</code>
+                </div>
+                <div class="quiz-option" onclick="checkQuiz(this, false, 1, 'json= используется для POST-запросов (тело запроса), а не для query-параметров GET.')">
+                    <code>requests.get("https://api.com/comments", json={"postId": 3})</code>
+                </div>
+                <div class="quiz-option" onclick="checkQuiz(this, false, 1, 'data= отправляет данные в теле запроса как форму. Для GET-параметров нужен params=.')">
+                    <code>requests.get("https://api.com/comments", data={"postId": 3})</code>
+                </div>
+            </div>
+            <div class="quiz-feedback" id="feedback1"></div>
+        </div>
+    </div>
+
+    <!-- Task 2: Code fill — POST -->
+    <div class="section" id="sec-task2">
+        <div class="task-block">
+            <div class="task-label">Задание 2</div>
+            <h3>Допиши POST-запрос</h3>
+            <p>Заполни пропуски, чтобы создать новый пост через API:</p>
+            <div class="code-fill">
+<pre>
+<span class="kw">import</span> <span class="var">requests</span>
+
+new_post = {<span class="str">"title"</span>: <span class="str">"Hello"</span>, <span class="str">"body"</span>: <span class="str">"World"</span>, <span class="str">"userId"</span>: <span class="num">1</span>}
+
+response = requests.<input type="text" id="fill1" placeholder="???">(
+    <span class="str">"https://jsonplaceholder.typicode.com/posts"</span>,
+    <input type="text" id="fill2" placeholder="???">= new_post
+)
+
+<span class="fn">print</span>(response.<input type="text" id="fill3" placeholder="???">)  <span class="cm"># 201</span>
+</pre>
+            </div>
+            <button class="check-btn" onclick="checkFillPost()">Проверить</button>
+            <div class="quiz-feedback" id="feedback2"></div>
+        </div>
+    </div>
+
+    <!-- Task 3: Quiz — response anatomy -->
+    <div class="section" id="sec-task3">
+        <div class="task-block">
+            <div class="task-label">Задание 3</div>
+            <h3>Что вернёт этот код?</h3>
+            <div class="code-block" style="margin-bottom: 16px;">
+                <div class="code-body">
+<pre><span class="var">response</span> <span class="op">=</span> <span class="var">requests</span>.<span class="fn">get</span>(<span class="str">"https://jsonplaceholder.typicode.com/users/1"</span>)
+<span class="fn">print</span>(<span class="kw">type</span>(<span class="var">response</span>.<span class="fn">json</span>()))</pre>
+                </div>
+            </div>
+            <p>Какой тип данных вернёт <code>response.json()</code> для одного пользователя?</p>
+            <div class="quiz-options">
+                <div class="quiz-option" onclick="checkQuiz(this, false, 3, 'Строку возвращает .text, а .json() парсит строку в Python-объект.')">
+                    <code>&lt;class 'str'&gt;</code>
+                </div>
+                <div class="quiz-option" onclick="checkQuiz(this, true, 3, 'Верно! Один объект JSON парсится в Python-словарь (dict).')">
+                    <code>&lt;class 'dict'&gt;</code>
+                </div>
+                <div class="quiz-option" onclick="checkQuiz(this, false, 3, 'Список (list) был бы при запросе /users (все пользователи). Один пользователь — это dict.')">
+                    <code>&lt;class 'list'&gt;</code>
+                </div>
+                <div class="quiz-option" onclick="checkQuiz(this, false, 3, 'Response — это объект requests, а .json() возвращает Python-данные.')">
+                    <code>&lt;class 'Response'&gt;</code>
+                </div>
+            </div>
+            <div class="quiz-feedback" id="feedback3"></div>
+        </div>
+    </div>
+
+    <!-- Task 4: Build the request -->
+    <div class="section" id="sec-task4">
+        <div class="task-block">
+            <div class="task-label">Задание 4</div>
+            <h3>Собери правильную обработку ошибок</h3>
+            <p>Нажимай строки кода в правильном порядке, чтобы составить корректную обработку ошибок запроса:</p>
+            <div class="quiz-options" id="orderOptions">
+                <div class="quiz-option order-opt" data-order="3" onclick="checkOrder(this, 3)"><code>response.raise_for_status()</code></div>
+                <div class="quiz-option order-opt" data-order="5" onclick="checkOrder(this, 5)"><code>except requests.exceptions.HTTPError as e:</code></div>
+                <div class="quiz-option order-opt" data-order="1" onclick="checkOrder(this, 1)"><code>try:</code></div>
+                <div class="quiz-option order-opt" data-order="4" onclick="checkOrder(this, 4)"><code>data = response.json()</code></div>
+                <div class="quiz-option order-opt" data-order="2" onclick="checkOrder(this, 2)"><code>response = requests.get(url)</code></div>
+                <div class="quiz-option order-opt" data-order="6" onclick="checkOrder(this, 6)"><code>print(f"Ошибка: {e}")</code></div>
+            </div>
+            <div class="quiz-feedback" id="feedback4"></div>
+        </div>
+    </div>
+
+    <!-- Task 5: Real request challenge -->
+    <div class="section" id="sec-task5">
+        <div class="task-block">
+            <div class="task-label">Задание 5</div>
+            <h3>Практический вызов</h3>
+            <p>Используй консоль выше (раздел 7), чтобы ответить: <strong>какой email у пользователя с id = 3?</strong></p>
+            <p style="font-size:14px; color:#6a6a8a;">Подсказка: сделай GET-запрос к <code>/users/3</code></p>
+            <div style="display:flex; gap:8px; align-items:center; margin-top:12px;">
+                <input type="text" id="emailAnswer" class="param-input" style="width:260px; font-size:15px;" placeholder="Введи email...">
+                <button class="check-btn" onclick="checkEmail()">Проверить</button>
+            </div>
+            <div class="quiz-feedback" id="feedback5"></div>
+        </div>
+    </div>
+
+    <!-- Next part -->
+    <div class="section">
+        <a class="next-part" id="nextPartBtn" onclick="goToNext()">
+            Завершите все задания, чтобы перейти к Части 3 &rarr;
+        </a>
+    </div>
+
+</div>
+
+<!-- Score bar -->
+<div class="score-bar">
+    <div class="score-inner">
+        <div class="score-text">Баллы: <span id="scoreNum">0</span> / 5</div>
+        <div class="score-stars" id="scoreStars">
+            <span class="star">&#9733;</span>
+            <span class="star">&#9733;</span>
+            <span class="star">&#9733;</span>
+            <span class="star">&#9733;</span>
+            <span class="star">&#9733;</span>
+        </div>
+    </div>
+</div>
+
+<script>
+    // ---- State ----
+    let score = 0;
+    const totalTasks = 5;
+    const completedTasks = new Set();
+    let orderNext = 1;
+
+    // ---- Scroll reveal ----
+    const sections = document.querySelectorAll('.section');
+    const observer = new IntersectionObserver(entries => {
+        entries.forEach(e => { if (e.isIntersecting) e.target.classList.add('visible'); });
+    }, { threshold: 0.15 });
+    sections.forEach(s => observer.observe(s));
+
+    // ---- Progress ----
+    function updateProgress() {
+        document.getElementById('progressFill').style.width = (score / totalTasks * 100) + '%';
+    }
+
+    // ---- Score ----
+    function addScore(taskId) {
+        if (completedTasks.has(taskId)) return;
+        completedTasks.add(taskId);
+        score++;
+        document.getElementById('scoreNum').textContent = score;
+        document.querySelectorAll('.star')[score - 1].classList.add('earned');
+        updateProgress();
+        if (score === totalTasks) {
+            const btn = document.getElementById('nextPartBtn');
+            btn.classList.add('unlocked');
+            btn.textContent = 'Перейти к Части 3 \u2192';
+        }
+    }
+
+    // ---- Quiz ----
+    function checkQuiz(el, correct, taskId, feedback) {
+        const parent = el.closest('.quiz-options');
+        const options = parent.querySelectorAll('.quiz-option');
+        options.forEach(o => o.classList.add('disabled'));
+        const fb = document.getElementById('feedback' + taskId);
+        if (correct) {
+            el.classList.add('correct');
+            fb.className = 'quiz-feedback show correct';
+            fb.textContent = '\u2713 ' + feedback;
+            addScore(taskId);
+        } else {
+            el.classList.add('wrong');
+            fb.className = 'quiz-feedback show wrong';
+            fb.textContent = '\u2717 ' + feedback;
+            setTimeout(() => {
+                options.forEach(o => o.classList.remove('disabled', 'wrong'));
+                fb.classList.remove('show');
+            }, 1800);
+        }
+    }
+
+    // ---- Anatomy toggle ----
+    function toggleAnatomy(el) {
+        const detail = el.querySelector('.anatomy-detail');
+        const wasOpen = detail.classList.contains('show');
+        document.querySelectorAll('.anatomy-part').forEach(p => {
+            p.classList.remove('expanded');
+            p.querySelector('.anatomy-detail').classList.remove('show');
+        });
+        if (!wasOpen) {
+            el.classList.add('expanded');
+            detail.classList.add('show');
+        }
+    }
+
+    // ---- Topic tabs ----
+    function showTopic(id) {
+        document.querySelectorAll('.topic-tab').forEach(t => t.classList.remove('active'));
+        document.querySelectorAll('.topic-content').forEach(c => c.classList.remove('active'));
+        event.target.classList.add('active');
+        document.getElementById('topic-' + id).classList.add('active');
+    }
+
+    // ---- Param builder ----
+    function addParam() {
+        const row = document.createElement('div');
+        row.className = 'param-row';
+        row.innerHTML = `
+            <input class="param-input" placeholder="ключ" oninput="updateParamPreview()">
+            <span class="param-eq">=</span>
+            <input class="param-input" placeholder="значение" oninput="updateParamPreview()">
+            <div class="param-remove" onclick="removeParam(this)">&#10005;</div>
+        `;
+        document.getElementById('paramRows').appendChild(row);
+        updateParamPreview();
+    }
+
+    function removeParam(btn) {
+        const rows = document.querySelectorAll('.param-row');
+        if (rows.length > 1) {
+            btn.closest('.param-row').remove();
+            updateParamPreview();
+        }
+    }
+
+    function updateParamPreview() {
+        const rows = document.querySelectorAll('.param-row');
+        let base = 'https://jsonplaceholder.typicode.com/comments';
+        const params = [];
+        rows.forEach(row => {
+            const inputs = row.querySelectorAll('.param-input');
+            const k = inputs[0].value.trim();
+            const v = inputs[1].value.trim();
+            if (k) params.push(encodeURIComponent(k) + '=' + encodeURIComponent(v));
+        });
+        document.getElementById('paramPreview').textContent =
+            base + (params.length ? '?' + params.join('&') : '');
+    }
+
+    // ---- Console ----
+    const consoleMethod = document.getElementById('consoleMethod');
+    consoleMethod.addEventListener('change', () => {
+        document.getElementById('consolePostBody').style.display =
+            consoleMethod.value === 'POST' ? 'block' : 'none';
+    });
+
+    async function sendRequest() {
+        const method = document.getElementById('consoleMethod').value;
+        let url = document.getElementById('consoleUrl').value.trim();
+        const output = document.getElementById('consoleOutput');
+        const btn = document.getElementById('consoleSend');
+
+        if (!url) return;
+        if (!url.startsWith('http')) {
+            url = 'https://jsonplaceholder.typicode.com' + (url.startsWith('/') ? '' : '/') + url;
+            document.getElementById('consoleUrl').value = url;
+        }
+
+        btn.disabled = true;
+        btn.innerHTML = '<span class="loading-spinner"></span>Запрос...';
+        output.className = 'console-output show';
+        output.textContent = 'Отправляем запрос...';
+
+        try {
+            const options = { method };
+            if (method === 'POST') {
+                const bodyText = document.getElementById('consoleBody').value.trim();
+                if (bodyText) {
+                    options.headers = { 'Content-Type': 'application/json' };
+                    options.body = bodyText;
+                }
+            }
+
+            const resp = await fetch(url, options);
+            const text = await resp.text();
+            let formatted;
+            try {
+                formatted = JSON.stringify(JSON.parse(text), null, 2);
+            } catch {
+                formatted = text;
+            }
+
+            const statusCls = resp.status < 300 ? 's2' : resp.status < 500 ? 's4' : 's5';
+            output.innerHTML =
+                `<span class="console-status ${statusCls}">${resp.status} ${resp.statusText}</span>\n` +
+                `<span style="color:#6a6a8a;">Content-Type: ${resp.headers.get('content-type') || 'N/A'}</span>\n\n` +
+                escapeHtml(formatted.substring(0, 3000)) +
+                (formatted.length > 3000 ? '\n\n... (обрезано)' : '');
+        } catch (err) {
+            output.innerHTML = `<span class="console-status s5">Ошибка</span>\n${escapeHtml(err.message)}`;
+        }
+
+        btn.disabled = false;
+        btn.textContent = 'Отправить';
+    }
+
+    function escapeHtml(s) {
+        return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    // ---- Task 2: Code fill POST ----
+    function checkFillPost() {
+        const f1 = document.getElementById('fill1');
+        const f2 = document.getElementById('fill2');
+        const f3 = document.getElementById('fill3');
+        let ok = true;
+
+        if (f1.value.trim() === 'post') {
+            f1.classList.add('correct'); f1.classList.remove('wrong');
+        } else { f1.classList.add('wrong'); f1.classList.remove('correct'); ok = false; }
+
+        if (f2.value.trim() === 'json') {
+            f2.classList.add('correct'); f2.classList.remove('wrong');
+        } else { f2.classList.add('wrong'); f2.classList.remove('correct'); ok = false; }
+
+        if (f3.value.trim() === 'status_code') {
+            f3.classList.add('correct'); f3.classList.remove('wrong');
+        } else { f3.classList.add('wrong'); f3.classList.remove('correct'); ok = false; }
+
+        const fb = document.getElementById('feedback2');
+        if (ok) {
+            fb.className = 'quiz-feedback show correct';
+            fb.textContent = '\u2713 Отлично! requests.post() с json= отправляет данные, а status_code показывает результат (201 — создано).';
+            addScore(2);
+        } else {
+            fb.className = 'quiz-feedback show wrong';
+            fb.textContent = '\u2717 Подсказка: метод для создания — post, данные передаём через json, статус — status_code.';
+        }
+    }
+
+    // ---- Task 4: Order ----
+    function checkOrder(el, order) {
+        if (el.classList.contains('correct') || el.classList.contains('disabled')) return;
+        if (order === orderNext) {
+            el.classList.add('correct', 'disabled');
+            el.innerHTML = `<span style="color:#98c379; font-weight:700; margin-right:8px;">${orderNext}.</span> ${el.innerHTML}`;
+            orderNext++;
+            if (orderNext > 6) {
+                addScore(4);
+                const fb = document.getElementById('feedback4');
+                fb.className = 'quiz-feedback show correct';
+                fb.textContent = '\u2713 Идеально! try → запрос → raise_for_status → json → except → обработка.';
+            }
+        } else {
+            el.classList.add('wrong');
+            setTimeout(() => el.classList.remove('wrong'), 600);
+        }
+    }
+
+    // ---- Task 5: Email ----
+    function checkEmail() {
+        const input = document.getElementById('emailAnswer');
+        const fb = document.getElementById('feedback5');
+        const answer = input.value.trim().toLowerCase();
+
+        if (answer === 'nathan@yesenia.net') {
+            input.classList.add('correct'); input.classList.remove('wrong');
+            fb.className = 'quiz-feedback show correct';
+            fb.textContent = '\u2713 Правильно! Ты успешно нашёл данные через API. Email пользователя #3 — Nathan@yesenia.net';
+            addScore(5);
+        } else {
+            input.classList.add('wrong'); input.classList.remove('correct');
+            fb.className = 'quiz-feedback show wrong';
+            fb.textContent = '\u2717 Неверно. Попробуй сделать GET-запрос к /users/3 в консоли выше и найди поле "email".';
+        }
+    }
+
+    // ---- Copy ----
+    function copyCode(btn) {
+        const code = btn.closest('.code-block').querySelector('pre').textContent;
+        navigator.clipboard.writeText(code).then(() => {
+            btn.textContent = 'Скопировано!';
+            setTimeout(() => btn.textContent = 'Копировать', 1500);
+        });
+    }
+
+    // ---- Next ----
+    function goToNext() {
+        if (score === totalTasks) {
+            window.location.href = 'part3.html';
+        }
+    }
+</script>
+
+</body>
+</html>

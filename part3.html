@@ -1,0 +1,2031 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Часть 3: Свой веб-сервис с Flask и базой данных</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #0f0f23; color: #e0e0e0; line-height: 1.7;
+        }
+
+        /* Nav */
+        .nav {
+            position: fixed; top: 0; width: 100%;
+            background: rgba(15,15,35,0.95); backdrop-filter: blur(10px);
+            border-bottom: 1px solid #2a2a4a; z-index: 100; padding: 12px 0;
+        }
+        .nav-inner {
+            max-width: 900px; margin: 0 auto; padding: 0 24px;
+            display: flex; justify-content: space-between; align-items: center;
+        }
+        .nav-title { font-size: 16px; font-weight: 700; color: #e5c07b; }
+        .nav-parts { display: flex; gap: 8px; }
+        .nav-part {
+            padding: 6px 16px; border-radius: 20px; font-size: 13px;
+            text-decoration: none; transition: all 0.3s; cursor: pointer;
+        }
+        .nav-part.done { background: #2a2a4a; color: #98c379; }
+        .nav-part.active { background: #e5c07b; color: #0f0f23; font-weight: 600; }
+
+        /* Progress */
+        .progress-bar {
+            position: fixed; top: 52px; width: 100%; height: 3px;
+            background: #1a1a3a; z-index: 99;
+        }
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #e5c07b, #e06c75);
+            width: 0%; transition: width 0.5s ease;
+        }
+
+        .container { max-width: 900px; margin: 0 auto; padding: 80px 24px 60px; }
+
+        /* Hero */
+        .hero { text-align: center; padding: 60px 0 40px; }
+        .hero h1 {
+            font-size: 40px; font-weight: 800;
+            background: linear-gradient(135deg, #e5c07b, #e06c75);
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+            margin-bottom: 16px;
+        }
+        .hero .subtitle { font-size: 20px; color: #8888aa; }
+        .hero .part-badge {
+            display: inline-block; margin-top: 16px; padding: 6px 20px;
+            background: rgba(229,192,123,0.1); border: 1px solid rgba(229,192,123,0.3);
+            border-radius: 20px; font-size: 14px; color: #e5c07b;
+        }
+
+        /* Section */
+        .section {
+            margin: 48px 0; opacity: 0; transform: translateY(30px);
+            transition: all 0.6s ease;
+        }
+        .section.visible { opacity: 1; transform: translateY(0); }
+        .section h2 {
+            font-size: 28px; font-weight: 700; color: #fff;
+            margin-bottom: 20px; padding-bottom: 12px; border-bottom: 2px solid #2a2a4a;
+        }
+        .section h3 { font-size: 20px; color: #e5c07b; margin: 24px 0 12px; }
+        .section p { color: #b0b0cc; margin-bottom: 16px; font-size: 16px; }
+        .key { color: #7eb8ff; font-weight: 600; }
+        .key-y { color: #e5c07b; font-weight: 600; }
+        .key-g { color: #98c379; font-weight: 600; }
+        .key-r { color: #e06c75; font-weight: 600; }
+
+        /* Code */
+        .code-block {
+            background: #0d0d1a; border: 1px solid #2a2a4a;
+            border-radius: 12px; margin: 16px 0; overflow: hidden;
+        }
+        .code-header {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 10px 16px; background: #161630; border-bottom: 1px solid #2a2a4a;
+        }
+        .code-header span { font-size: 13px; color: #6a6a8a; }
+        .code-copy {
+            padding: 4px 12px; background: rgba(229,192,123,0.1);
+            border: 1px solid rgba(229,192,123,0.2); border-radius: 6px;
+            color: #e5c07b; font-size: 12px; cursor: pointer; transition: all 0.2s;
+        }
+        .code-copy:hover { background: rgba(229,192,123,0.2); }
+        .code-body { padding: 16px 20px; overflow-x: auto; }
+        .code-body pre {
+            font-family: 'Cascadia Code','Fira Code','Consolas', monospace;
+            font-size: 14px; line-height: 1.6;
+        }
+        .kw { color: #c678dd; } .fn { color: #61afef; } .str { color: #98c379; }
+        .num { color: #d19a66; } .cm { color: #5c6370; font-style: italic; }
+        .var { color: #e5c07b; } .op { color: #56b6c2; } .dec { color: #e06c75; }
+
+        /* Boxes */
+        .info-box {
+            background: rgba(126,184,255,0.06); border: 1px solid rgba(126,184,255,0.2);
+            border-radius: 12px; padding: 16px 20px; margin: 16px 0;
+            font-size: 14px; color: #99bbdd;
+        }
+        .info-box strong { color: #7eb8ff; }
+        .warn-box {
+            background: rgba(229,192,123,0.06); border: 1px solid rgba(229,192,123,0.2);
+            border-radius: 12px; padding: 16px 20px; margin: 16px 0;
+            font-size: 14px; color: #d4b87a;
+        }
+        .warn-box strong { color: #e5c07b; }
+        .success-box {
+            background: rgba(152,195,121,0.06); border: 1px solid rgba(152,195,121,0.2);
+            border-radius: 12px; padding: 16px 20px; margin: 16px 0;
+            font-size: 14px; color: #a8cf8a;
+        }
+        .success-box strong { color: #98c379; }
+
+        /* Analogy */
+        .analogy-card {
+            background: linear-gradient(135deg, #1a1a3a, #1f1f40);
+            border: 1px solid #2a2a5a; border-radius: 16px;
+            padding: 28px; margin: 20px 0; position: relative; overflow: hidden;
+        }
+        .analogy-card::before {
+            content: ''; position: absolute; top: 0; left: 0;
+            width: 4px; height: 100%;
+            background: linear-gradient(180deg, #e5c07b, #e06c75);
+        }
+        .analogy-card .icon { font-size: 36px; margin-bottom: 12px; }
+        .analogy-card h4 { color: #e5c07b; font-size: 18px; margin-bottom: 8px; }
+
+        /* Architecture diagram */
+        .arch-diagram {
+            background: #0a0a18; border: 2px solid #2a2a4a;
+            border-radius: 16px; padding: 32px; margin: 24px 0;
+        }
+        .arch-row {
+            display: flex; align-items: center; justify-content: center;
+            gap: 12px; margin: 12px 0; flex-wrap: wrap;
+        }
+        .arch-box {
+            padding: 18px 24px; border-radius: 14px; font-weight: 600;
+            font-size: 14px; cursor: pointer; transition: all 0.3s;
+            text-align: center; min-width: 140px; position: relative;
+        }
+        .arch-box:hover { transform: scale(1.05); }
+        .arch-box.client-box {
+            background: rgba(126,184,255,0.12); border: 2px solid #7eb8ff; color: #7eb8ff;
+        }
+        .arch-box.flask-box {
+            background: rgba(229,192,123,0.12); border: 2px solid #e5c07b; color: #e5c07b;
+        }
+        .arch-box.db-box {
+            background: rgba(167,139,250,0.12); border: 2px solid #a78bfa; color: #a78bfa;
+        }
+        .arch-box small { display: block; font-weight: 400; opacity: 0.7; font-size: 12px; margin-top: 4px; }
+        .arch-arrow { font-size: 22px; color: #4a4a6a; }
+        .arch-tooltip {
+            display: none; background: #1e1e40; border: 1px solid #3a3a5a;
+            border-radius: 10px; padding: 14px 18px; margin-top: 16px;
+            text-align: left; font-size: 14px; color: #b0b0cc;
+            animation: fadeIn 0.3s ease;
+        }
+        .arch-tooltip.show { display: block; }
+        .arch-tooltip strong { display: block; margin-bottom: 6px; }
+
+        /* Layer cards */
+        .layer-cards {
+            display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+            gap: 16px; margin: 20px 0;
+        }
+        .layer-card {
+            background: #12122a; border: 2px solid #2a2a4a; border-radius: 14px;
+            padding: 22px; transition: all 0.3s; cursor: pointer;
+        }
+        .layer-card:hover { border-color: #4a4a6a; transform: translateY(-3px); }
+        .layer-card.active { border-color: #e5c07b; }
+        .layer-card .lc-icon { font-size: 28px; margin-bottom: 10px; }
+        .layer-card h4 { color: #fff; font-size: 16px; margin-bottom: 6px; }
+        .layer-card p { color: #8888aa; font-size: 13px; margin: 0; }
+
+        /* Interactive endpoint builder */
+        .endpoint-builder {
+            background: #12122a; border: 1px solid #2a2a4a;
+            border-radius: 16px; padding: 24px; margin: 24px 0;
+        }
+        .endpoint-builder h4 { color: #e5c07b; margin-bottom: 16px; font-size: 17px; }
+        .ep-row {
+            display: flex; gap: 8px; align-items: center;
+            padding: 12px 16px; margin: 6px 0;
+            background: #0d0d1a; border-radius: 8px; border: 1px solid #2a2a4a;
+            transition: all 0.3s; cursor: pointer;
+        }
+        .ep-row:hover { border-color: #3a3a5a; }
+        .ep-row.active { border-color: #e5c07b; background: rgba(229,192,123,0.05); }
+        .ep-method {
+            padding: 3px 10px; border-radius: 4px; font-size: 12px;
+            font-weight: 700; font-family: 'Cascadia Code', monospace;
+        }
+        .ep-method.get { background: rgba(97,175,239,0.15); color: #61afef; }
+        .ep-method.post { background: rgba(152,195,121,0.15); color: #98c379; }
+        .ep-method.put { background: rgba(229,192,123,0.15); color: #e5c07b; }
+        .ep-method.delete { background: rgba(224,108,117,0.15); color: #e06c75; }
+        .ep-path {
+            font-family: 'Cascadia Code', monospace; font-size: 14px; color: #b0b0cc;
+        }
+        .ep-desc { color: #6a6a8a; font-size: 13px; margin-left: auto; }
+        .ep-detail {
+            display: none; margin: 8px 0 12px 0;
+            background: #0d0d1a; border-radius: 8px; border: 1px solid #2a2a4a;
+            padding: 16px; animation: fadeIn 0.3s ease;
+        }
+        .ep-detail.show { display: block; }
+
+        /* SQL visualizer */
+        .sql-viz {
+            background: #0a0a18; border: 2px solid #2a2a4a;
+            border-radius: 16px; margin: 24px 0; overflow: hidden;
+        }
+        .sql-header {
+            background: #161630; padding: 12px 20px;
+            border-bottom: 1px solid #2a2a4a;
+            display: flex; align-items: center; gap: 10px;
+        }
+        .sql-header span { color: #a78bfa; font-weight: 600; font-size: 14px; }
+        .sql-body { padding: 20px; }
+        .sql-tabs { display: flex; gap: 6px; margin-bottom: 16px; flex-wrap: wrap; }
+        .sql-tab {
+            padding: 8px 16px; border-radius: 8px; font-size: 13px;
+            font-weight: 600; cursor: pointer; transition: all 0.3s;
+            background: #1a1a3a; color: #6a6a8a; border: 1px solid #2a2a4a;
+        }
+        .sql-tab:hover { border-color: #4a4a6a; }
+        .sql-tab.active { border-color: #a78bfa; color: #a78bfa; background: rgba(167,139,250,0.1); }
+        .sql-content { display: none; animation: fadeIn 0.3s ease; }
+        .sql-content.active { display: block; }
+
+        /* Table visualizer */
+        .db-table {
+            width: 100%; border-collapse: collapse; margin: 12px 0;
+            font-family: 'Cascadia Code', monospace; font-size: 13px;
+        }
+        .db-table th {
+            background: #1a1a3a; color: #a78bfa; padding: 10px 14px;
+            text-align: left; border-bottom: 2px solid #3a3a5a;
+            font-weight: 600;
+        }
+        .db-table td {
+            padding: 10px 14px; border-bottom: 1px solid #1a1a3a; color: #b0b0cc;
+        }
+        .db-table tr { transition: background 0.2s; }
+        .db-table tr:hover { background: rgba(167,139,250,0.05); }
+        .db-table .pk { color: #e5c07b; }
+        .db-table .highlight { background: rgba(152,195,121,0.1); }
+        .db-table .delete-row { background: rgba(224,108,117,0.1); }
+
+        /* Interactive table editor */
+        .table-editor {
+            background: #12122a; border: 1px solid #2a2a4a;
+            border-radius: 16px; padding: 24px; margin: 24px 0;
+        }
+        .table-editor h4 { color: #a78bfa; margin-bottom: 16px; font-size: 17px; }
+        .te-controls { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+        .te-btn {
+            padding: 8px 18px; border-radius: 8px; font-size: 13px;
+            font-weight: 600; cursor: pointer; transition: all 0.3s; border: none;
+        }
+        .te-btn.add { background: rgba(152,195,121,0.15); color: #98c379; }
+        .te-btn.add:hover { background: rgba(152,195,121,0.25); }
+        .te-btn.reset { background: rgba(224,108,117,0.15); color: #e06c75; }
+        .te-btn.reset:hover { background: rgba(224,108,117,0.25); }
+        .te-input {
+            background: #1a1a3a; border: 1px solid #3a3a5a; border-radius: 6px;
+            padding: 8px 12px; color: #b0b0cc; font-size: 13px;
+            font-family: 'Cascadia Code', monospace; outline: none; width: 150px;
+        }
+        .te-input:focus { border-color: #a78bfa; }
+        .te-log {
+            margin-top: 12px; padding: 12px 16px;
+            background: #0d0d1a; border-radius: 8px; border: 1px solid #2a2a4a;
+            font-family: 'Cascadia Code', monospace; font-size: 12px;
+            color: #6a6a8a; max-height: 120px; overflow-y: auto;
+        }
+        .te-log .log-line { margin: 3px 0; }
+        .te-log .log-sql { color: #a78bfa; }
+        .te-log .log-ok { color: #98c379; }
+        .te-log .log-err { color: #e06c75; }
+
+        .delete-x {
+            cursor: pointer; color: #e06c75; font-weight: 700;
+            opacity: 0.4; transition: opacity 0.2s;
+        }
+        .delete-x:hover { opacity: 1; }
+
+        /* Tabs */
+        .topic-tabs { display: flex; gap: 4px; margin: 16px 0; flex-wrap: wrap; }
+        .topic-tab {
+            padding: 10px 20px; background: #1a1a3a;
+            border: 2px solid #2a2a4a; border-radius: 10px;
+            color: #8888aa; font-size: 14px; font-weight: 600;
+            cursor: pointer; transition: all 0.3s;
+        }
+        .topic-tab:hover { border-color: #3a3a6a; }
+        .topic-tab.active { border-color: #e5c07b; color: #e5c07b; background: rgba(229,192,123,0.1); }
+        .topic-content {
+            display: none; animation: fadeIn 0.3s ease;
+            background: #12122a; border: 1px solid #2a2a4a;
+            border-radius: 0 12px 12px 12px; padding: 24px; margin-top: -2px;
+        }
+        .topic-content.active { display: block; }
+
+        /* Full schema diagram */
+        .schema-visual {
+            background: #0a0a18; border: 2px solid #2a2a4a;
+            border-radius: 16px; padding: 28px; margin: 24px 0;
+            display: flex; gap: 24px; align-items: flex-start;
+            justify-content: center; flex-wrap: wrap;
+        }
+        .schema-entity {
+            background: #12122a; border: 2px solid #3a3a5a;
+            border-radius: 12px; min-width: 200px; overflow: hidden;
+            transition: all 0.3s;
+        }
+        .schema-entity:hover { border-color: #a78bfa; transform: translateY(-3px); }
+        .schema-entity-header {
+            background: rgba(167,139,250,0.1); padding: 10px 16px;
+            border-bottom: 1px solid #3a3a5a;
+            font-weight: 700; color: #a78bfa; font-size: 14px;
+        }
+        .schema-entity-body { padding: 8px 16px; }
+        .schema-field {
+            display: flex; justify-content: space-between; padding: 5px 0;
+            font-size: 13px; font-family: 'Cascadia Code', monospace;
+            border-bottom: 1px solid #1a1a3a;
+        }
+        .schema-field:last-child { border-bottom: none; }
+        .schema-field .fname { color: #b0b0cc; }
+        .schema-field .ftype { color: #6a6a8a; font-size: 12px; }
+        .schema-field .fpk { color: #e5c07b; font-size: 10px; margin-left: 4px; }
+        .schema-arrow-v {
+            display: flex; align-items: center; color: #4a4a6a;
+            font-size: 28px; padding: 0 8px;
+        }
+
+        /* Task blocks */
+        .task-block {
+            background: linear-gradient(135deg, #1a1a3a, #1f1a2a);
+            border: 2px solid #3a2a4a; border-radius: 16px; padding: 28px; margin: 32px 0;
+        }
+        .task-label {
+            display: inline-block; padding: 4px 14px;
+            background: rgba(229,192,123,0.15); color: #e5c07b;
+            font-size: 12px; font-weight: 700; text-transform: uppercase;
+            letter-spacing: 1px; border-radius: 6px; margin-bottom: 16px;
+        }
+        .task-block h3 { color: #fff; font-size: 20px; margin-bottom: 12px; }
+        .task-block p { color: #9999bb; margin-bottom: 16px; }
+
+        /* Quiz */
+        .quiz-options { display: flex; flex-direction: column; gap: 10px; margin: 16px 0; }
+        .quiz-option {
+            padding: 14px 20px; background: #12122a; border: 2px solid #2a2a4a;
+            border-radius: 10px; cursor: pointer; transition: all 0.3s;
+            font-size: 15px; color: #b0b0cc;
+        }
+        .quiz-option:hover { border-color: #4a4a6a; background: #161630; }
+        .quiz-option.correct { border-color: #98c379; background: rgba(152,195,121,0.1); color: #98c379; }
+        .quiz-option.wrong { border-color: #e06c75; background: rgba(224,108,117,0.1); color: #e06c75; }
+        .quiz-option.disabled { pointer-events: none; }
+
+        .quiz-feedback {
+            margin-top: 12px; padding: 12px 16px; border-radius: 8px;
+            font-size: 14px; display: none; animation: fadeIn 0.3s ease;
+        }
+        .quiz-feedback.show { display: block; }
+        .quiz-feedback.correct { background: rgba(152,195,121,0.1); border: 1px solid rgba(152,195,121,0.3); color: #98c379; }
+        .quiz-feedback.wrong { background: rgba(224,108,117,0.1); border: 1px solid rgba(224,108,117,0.3); color: #e06c75; }
+
+        /* Code fill */
+        .code-fill { margin: 16px 0; }
+        .code-fill pre {
+            font-family: 'Cascadia Code', monospace; font-size: 14px; line-height: 1.8;
+            background: #0d0d1a; padding: 20px; border-radius: 8px; border: 1px solid #2a2a4a;
+        }
+        .code-fill input {
+            background: rgba(229,192,123,0.1); border: 1px dashed #e5c07b;
+            border-radius: 4px; padding: 2px 8px; color: #e5c07b;
+            font-family: 'Cascadia Code', monospace; font-size: 14px;
+            width: 200px; outline: none; transition: all 0.3s;
+        }
+        .code-fill input:focus { background: rgba(229,192,123,0.15); border-style: solid; }
+        .code-fill input.correct { border-color: #98c379; color: #98c379; background: rgba(152,195,121,0.15); }
+        .code-fill input.wrong { border-color: #e06c75; color: #e06c75; background: rgba(224,108,117,0.1); }
+
+        .check-btn {
+            margin-top: 16px; padding: 10px 24px;
+            background: linear-gradient(135deg, #e5c07b, #e06c75);
+            color: #0f0f23; border: none; border-radius: 8px;
+            font-weight: 600; font-size: 14px; cursor: pointer; transition: all 0.3s;
+        }
+        .check-btn:hover { transform: translateY(-2px); box-shadow: 0 4px 16px rgba(229,192,123,0.3); }
+
+        /* Match exercise */
+        .match-container { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 16px 0; }
+        .match-col h4 {
+            font-size: 14px; color: #6a6a8a; text-transform: uppercase;
+            letter-spacing: 1px; margin-bottom: 12px;
+        }
+        .match-item {
+            padding: 12px 16px; background: #12122a; border: 2px solid #2a2a4a;
+            border-radius: 8px; font-size: 14px; color: #b0b0cc;
+            cursor: pointer; transition: all 0.3s; margin-bottom: 8px; user-select: none;
+        }
+        .match-item:hover { border-color: #4a4a6a; }
+        .match-item.selected { border-color: #e5c07b; background: rgba(229,192,123,0.1); color: #e5c07b; }
+        .match-item.matched { border-color: #98c379; background: rgba(152,195,121,0.1); color: #98c379; }
+        .match-item.wrong-match {
+            border-color: #e06c75; background: rgba(224,108,117,0.1); color: #e06c75;
+            animation: shake 0.4s ease;
+        }
+
+        /* Score bar */
+        .score-bar {
+            position: fixed; bottom: 0; width: 100%;
+            background: rgba(15,15,35,0.95); backdrop-filter: blur(10px);
+            border-top: 1px solid #2a2a4a; padding: 12px 0; z-index: 100;
+        }
+        .score-inner {
+            max-width: 900px; margin: 0 auto; padding: 0 24px;
+            display: flex; justify-content: space-between; align-items: center;
+        }
+        .score-text { font-size: 14px; color: #8888aa; }
+        .score-text span { color: #e5c07b; font-weight: 700; font-size: 18px; }
+        .score-stars { display: flex; gap: 4px; }
+        .star { font-size: 20px; color: #2a2a4a; transition: all 0.3s; }
+        .star.earned { color: #e5c07b; text-shadow: 0 0 8px rgba(229,192,123,0.5); }
+
+        /* Finish */
+        .finish-banner {
+            display: none; text-align: center; padding: 48px 24px; margin: 32px 0;
+            background: linear-gradient(135deg, rgba(229,192,123,0.08), rgba(152,195,121,0.08));
+            border: 2px solid rgba(229,192,123,0.3); border-radius: 20px;
+            animation: fadeIn 0.5s ease;
+        }
+        .finish-banner.show { display: block; }
+        .finish-banner h2 {
+            font-size: 32px; margin-bottom: 12px;
+            background: linear-gradient(135deg, #e5c07b, #98c379);
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+        }
+        .finish-banner p { color: #8888aa; font-size: 16px; margin-bottom: 8px; }
+        .finish-banner .trophy { font-size: 64px; margin-bottom: 16px; }
+
+        /* Animations */
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes shake { 0%,100% { transform: translateX(0); } 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+
+        @media (max-width: 600px) {
+            .hero h1 { font-size: 28px; }
+            .arch-row { flex-direction: column; }
+            .arch-arrow { transform: rotate(90deg); }
+            .match-container { grid-template-columns: 1fr; }
+            .schema-visual { flex-direction: column; align-items: center; }
+            .schema-arrow-v { transform: rotate(90deg); }
+        }
+    </style>
+</head>
+<body>
+
+<!-- Nav -->
+<nav class="nav">
+    <div class="nav-inner">
+        <div class="nav-title">Web-Services & Python</div>
+        <div class="nav-parts">
+            <a class="nav-part done" href="part1.html">Часть 1 &#10003;</a>
+            <a class="nav-part done" href="part2.html">Часть 2 &#10003;</a>
+            <span class="nav-part active">Часть 3</span>
+        </div>
+    </div>
+</nav>
+
+<div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+
+<div class="container">
+
+    <!-- Hero -->
+    <div class="hero section">
+        <h1>Свой веб-сервис: Flask + БД</h1>
+        <p class="subtitle">Создаём сервер, подключаем базу данных, пишем API</p>
+        <div class="part-badge">Часть 3 из 3 — финал</div>
+    </div>
+
+    <!-- 1. Big Picture -->
+    <div class="section">
+        <h2>1. Общая картина</h2>
+        <p>В частях 1 и 2 мы были <span class="key">клиентом</span> — отправляли запросы к чужому серверу. Теперь мы переходим на другую сторону: создадим <span class="key-y">свой веб-сервер</span>, который будет принимать запросы и работать с <span class="key" style="color:#a78bfa;">базой данных</span>.</p>
+
+        <div class="analogy-card">
+            <div class="icon">🏗️</div>
+            <h4>Аналогия: теперь ты — шеф-повар</h4>
+            <p style="color:#b0b0cc; margin:0;">
+                В части 1 ты был гостем ресторана. Теперь ты <strong style="color:#e5c07b;">открываешь свой ресторан</strong>:<br>
+                <strong style="color:#e5c07b;">Flask</strong> — это кухня, где ты принимаешь и обрабатываешь заказы<br>
+                <strong style="color:#a78bfa;">SQLite</strong> — это склад (база данных), где хранятся все продукты<br>
+                <strong style="color:#98c379;">API-эндпоинты</strong> — это позиции в меню, которые доступны гостям
+            </p>
+        </div>
+
+        <p>Нажми на элементы схемы, чтобы узнать подробности:</p>
+
+        <div class="arch-diagram">
+            <div class="arch-row">
+                <div class="arch-box client-box" onclick="showArchTip('client')">
+                    Клиент<small>requests / браузер</small>
+                </div>
+                <div class="arch-arrow">&#10132;</div>
+                <div class="arch-box flask-box" onclick="showArchTip('flask')">
+                    Flask-сервер<small>Python (app.py)</small>
+                </div>
+                <div class="arch-arrow">&#10132;</div>
+                <div class="arch-box db-box" onclick="showArchTip('db')">
+                    База данных<small>SQLite (data.db)</small>
+                </div>
+            </div>
+            <div class="arch-tooltip" id="arch-tip-client">
+                <strong style="color:#7eb8ff;">Клиент</strong>
+                Это то, что мы писали в части 2: Python-скрипт с <code>requests.get()</code> или <code>requests.post()</code>. Клиент отправляет HTTP-запрос на наш сервер.
+            </div>
+            <div class="arch-tooltip" id="arch-tip-flask">
+                <strong style="color:#e5c07b;">Flask-сервер</strong>
+                Микро-фреймворк на Python. Он слушает входящие HTTP-запросы и решает, какую функцию вызвать для каждого URL. Это «мозг» нашего API.
+                <br><br>
+                <strong style="color:#e5c07b;">Почему на схеме нет отдельного веб-сервера (Nginx)?</strong>
+                В учебном режиме Flask совмещает две роли: он сам принимает HTTP-запросы (веб-сервер) и сам их обрабатывает (веб-сервис). Когда ты запускаешь <code>python app.py</code>, Flask поднимает встроенный dev-сервер — этого достаточно для разработки и обучения.
+                <br><br>
+                <strong style="color:#e06c75;">Почему так нельзя в продакшене?</strong> Встроенный сервер Flask — однопоточный: он обрабатывает запросы по одному. Если 100 пользователей зайдут одновременно — 99 будут ждать в очереди. Он также не умеет отдавать статику (картинки, CSS) эффективно, не защищает от медленных соединений и атак, и не перезапустится сам при сбое.
+                <br><br>
+                Поэтому в продакшене перед Flask ставят <strong>Nginx</strong> — он принимает тысячи соединений одновременно, раздаёт статику с диска и защищает от перегрузок, а «сложные» запросы передаёт Flask-приложению через WSGI-сервер (например, <code>Gunicorn</code>). Схема становится такой же, как в части 1: Клиент → Nginx → Gunicorn + Flask → База данных. Nginx написан на C и не умеет запускать Python-код напрямую. Между ними нужен «переводчик» — <strong>WSGI-сервер</strong>
+                <br><br>
+                <strong style="color:#e5c07b;">Что такое WSGI-сервер?</strong>
+                WSGI (Web Server Gateway Interface) — стандарт, описывающий как веб-сервер передаёт запрос Python-приложению. <strong>Gunicorn</strong> — самый популярный WSGI-сервер. Он запускает несколько копий (воркеров) Flask-приложения и распределяет запросы между ними. Полная цепочка в продакшене: Клиент → Nginx → Gunicorn → Flask → База данных.
+                <br><br>
+                <strong style="color:#56b6c2;">А у других фреймворков?</strong>
+                Flask и Django используют WSGI-сервер (Gunicorn, uWSGI), они написаны по стандарту WSGI — синхронному протоколу. FastAPI использует ASGI-сервер (Uvicorn). ASGI — это асинхронный аналог WSGI, который поддерживает <code>async/await</code> и WebSocket. Суть одна: прослойка между Nginx и Python-приложением, просто разные стандарты.
+            </div>
+            <div class="arch-tooltip" id="arch-tip-db">
+                <strong style="color:#a78bfa;">SQLite — база данных</strong>
+                Лёгкая встроенная БД — один файл на диске. Хранит данные в таблицах. Flask обращается к ней через SQL-запросы, чтобы читать, создавать, обновлять и удалять записи.
+            </div>
+        </div>
+
+        <!-- WSGI / ASGI deep dive -->
+        <h3 style="margin-top: 32px;">Как Python-приложение попадает в продакшен?</h3>
+        <p>Мы узнали, что встроенный сервер Flask не годится для продакшена. Но как именно «настоящий» веб-сервер (Nginx) общается с Python-кодом? Ведь Nginx написан на C — он не знает, что такое Python.</p>
+
+        <div class="analogy-card">
+            <div class="icon">🌐</div>
+            <h4>Аналогия: ресторан с иностранным шеф-поваром</h4>
+            <p style="color:#b0b0cc; margin:0;">
+                Представь: <strong style="color:#7eb8ff;">Nginx</strong> — это администратор ресторана, он говорит по-английски (HTTP). <strong style="color:#e5c07b;">Flask</strong> — это шеф-повар, он говорит только по-русски (Python). Они не понимают друг друга напрямую. Нужен <strong style="color:#98c379;">переводчик</strong> — это и есть <strong style="color:#98c379;">WSGI-сервер (Gunicorn)</strong>. Он принимает заказ от администратора, переводит его повару, а потом передаёт готовое блюдо обратно.
+            </p>
+        </div>
+
+        <h3 style="margin-top: 28px;">WSGI — синхронный протокол</h3>
+        <p><strong>WSGI</strong> (Web Server Gateway Interface) — это стандарт (PEP 3333), описывающий как веб-сервер передаёт HTTP-запрос Python-приложению и получает ответ. Слово «синхронный» означает: один воркер обрабатывает один запрос за раз — пока не закончит, следующий ждёт.</p>
+
+        <div class="info-box" style="margin: 16px 0;">
+            <strong>Что такое воркер (worker)?</strong><br><br>
+            Воркер — это отдельный <em>процесс</em> операционной системы, в котором запущена копия твоего Flask-приложения. Когда ты пишешь <code>gunicorn app:app -w 4</code>, Gunicorn создаёт <strong>4 воркера</strong> — 4 независимые копии приложения в оперативной памяти. Каждый воркер обрабатывает один запрос за раз.
+        </div>
+
+        <div class="analogy-card">
+            <div class="icon">🛒</div>
+            <h4>Аналогия: воркеры — это кассиры в супермаркете</h4>
+            <p style="color:#b0b0cc; margin:0;">
+                Один кассир (воркер) обслуживает одного покупателя (запрос). Пока он считает товары — остальные покупатели стоят в своих очередях к другим кассирам. Хочешь обслуживать больше людей одновременно — открой больше касс. Но каждая касса занимает место в зале (оперативную память).
+            </p>
+        </div>
+
+        <h4 style="margin-top: 24px;">Как воркеры связаны с ядрами процессора?</h4>
+        <p>Воркер — это процесс, а ядро процессора — это то, что выполняет код этого процесса. Одно ядро в каждый момент времени выполняет код <strong>одного</strong> воркера. Но воркеров может быть больше, чем ядер — операционная система быстро переключает ядра между процессами (context switching).</p>
+
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 16px 0;">
+            <div style="background: rgba(152,195,121,0.08); border: 1px solid rgba(152,195,121,0.25); border-radius: 12px; padding: 20px;">
+                <strong style="color: #98c379; font-size: 15px;">Пример: 4-ядерный сервер</strong>
+                <div style="color: #b0b0cc; font-size: 14px; margin-top: 12px; line-height: 1.8;">
+                    Формула Gunicorn: <code style="color:#e5c07b;">(2 × ядра) + 1</code><br>
+                    4 ядра → <strong>9 воркеров</strong><br>
+                    = максимум 9 запросов одновременно
+                </div>
+            </div>
+            <div style="background: rgba(126,184,255,0.08); border: 1px solid rgba(126,184,255,0.25); border-radius: 12px; padding: 20px;">
+                <strong style="color: #7eb8ff; font-size: 15px;">Почему ×2+1, а не просто 4?</strong>
+                <div style="color: #b0b0cc; font-size: 14px; margin-top: 12px; line-height: 1.8;">
+                    Воркер часто <em>ждёт</em>: ответ от БД, чтение файла. Пока он ждёт — ядро простаивает. Лишние воркеры занимают свободные ядра в это время. +1 — запасной на случай пиковой нагрузки.
+                </div>
+            </div>
+        </div>
+
+        <div class="warn-box">
+            <strong>WSGI vs ASGI в контексте ядер:</strong><br>
+            <strong style="color:#98c379;">WSGI</strong> (Gunicorn) + 4 ядра → 9 процессов в памяти → <strong>~9 запросов</strong> одновременно. Каждый запрос занимает целый процесс.<br>
+            <strong style="color:#56b6c2;">ASGI</strong> (Uvicorn) + 4 ядра → 4 процесса в памяти → <strong>сотни запросов</strong> одновременно. Один процесс жонглирует множеством запросов через <code>await</code>, не плодя копии.
+        </div>
+
+        <div class="arch-diagram">
+            <div style="font-size: 13px; color: #6a6a8a; margin-bottom: 12px;">Продакшен-схема (WSGI):</div>
+            <div class="arch-row">
+                <div class="arch-box client-box" style="min-width: auto; padding: 12px 16px;">
+                    👤 Клиент
+                </div>
+                <div class="arch-arrow">&#10132;</div>
+                <div class="arch-box" style="background: rgba(126,184,255,0.12); border: 2px solid #7eb8ff; color: #7eb8ff; min-width: auto; padding: 12px 16px;">
+                    🏢 Nginx<small>веб-сервер</small>
+                </div>
+                <div class="arch-arrow">&#10132;</div>
+                <div class="arch-box" style="background: rgba(152,195,121,0.12); border: 2px solid #98c379; color: #98c379; min-width: auto; padding: 12px 16px;">
+                    🔄 Gunicorn<small>WSGI-сервер</small>
+                </div>
+                <div class="arch-arrow">&#10132;</div>
+                <div class="arch-box flask-box" style="min-width: auto; padding: 12px 16px;">
+                    ⚙️ Flask<small>приложение</small>
+                </div>
+                <div class="arch-arrow">&#10132;</div>
+                <div class="arch-box db-box" style="min-width: auto; padding: 12px 16px;">
+                    🗄️ БД<small>PostgreSQL</small>
+                </div>
+            </div>
+        </div>
+
+        <p>Каждый участник делает своё:</p>
+
+        <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; margin: 16px 0;">
+            <div style="background: rgba(126,184,255,0.08); border: 1px solid rgba(126,184,255,0.2); border-radius: 12px; padding: 16px;">
+                <strong style="color: #7eb8ff; font-size: 14px;">🏢 Nginx</strong>
+                <p style="color: #99bbdd; font-size: 13px; margin-top: 8px; line-height: 1.6;">
+                    Принимает тысячи соединений, раздаёт статику (CSS, картинки), защищает от атак и медленных клиентов. Передаёт «сложные» запросы дальше.
+                </p>
+            </div>
+            <div style="background: rgba(152,195,121,0.08); border: 1px solid rgba(152,195,121,0.2); border-radius: 12px; padding: 16px;">
+                <strong style="color: #98c379; font-size: 14px;">🔄 Gunicorn</strong>
+                <p style="color: #99bbdd; font-size: 13px; margin-top: 8px; line-height: 1.6;">
+                    «Переводчик» между Nginx и Python. Запускает несколько копий (воркеров) приложения — например, 4 воркера = 4 запроса одновременно.
+                </p>
+            </div>
+            <div style="background: rgba(229,192,123,0.08); border: 1px solid rgba(229,192,123,0.2); border-radius: 12px; padding: 16px;">
+                <strong style="color: #e5c07b; font-size: 14px;">⚙️ Flask</strong>
+                <p style="color: #99bbdd; font-size: 13px; margin-top: 8px; line-height: 1.6;">
+                    Бизнес-логика: принимает запрос, ходит в базу, формирует JSON-ответ. Не думает о соединениях — этим занимаются Nginx и Gunicorn.
+                </p>
+            </div>
+        </div>
+
+        <h3 style="margin-top: 28px;">Gunicorn vs uWSGI</h3>
+        <p>Оба — WSGI-серверы, оба запускают воркеров. Разница:</p>
+
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 16px 0;">
+            <div style="background: rgba(152,195,121,0.08); border: 1px solid rgba(152,195,121,0.25); border-radius: 12px; padding: 20px;">
+                <strong style="color: #98c379; font-size: 16px;">Gunicorn</strong>
+                <div style="color: #b0b0cc; font-size: 14px; margin-top: 12px; line-height: 1.7;">
+                    Простой в настройке: <code>gunicorn app:app -w 4</code> — и готово. Чистый Python, легко установить. Самый популярный выбор для Flask и Django.
+                </div>
+            </div>
+            <div style="background: rgba(167,139,250,0.08); border: 1px solid rgba(167,139,250,0.25); border-radius: 12px; padding: 20px;">
+                <strong style="color: #a78bfa; font-size: 16px;">uWSGI</strong>
+                <div style="color: #b0b0cc; font-size: 14px; margin-top: 12px; line-height: 1.7;">
+                    Мощнее: больше настроек, встроенный кеш, поддержка нескольких языков. Но сложнее в конфигурации. Часто используется в legacy-проектах.
+                </div>
+            </div>
+        </div>
+
+        <div class="info-box">
+            <strong>Для нашего курса:</strong> если будешь деплоить Flask-проект — выбирай Gunicorn. Одна команда, минимум настроек.
+        </div>
+
+        <!-- ASGI -->
+        <h3 style="margin-top: 32px;">ASGI — асинхронный протокол</h3>
+        <p>WSGI — синхронный: один воркер → один запрос. А что если нужно обрабатывать тысячи одновременных соединений (чат, уведомления, стриминг)? Для этого придумали <strong>ASGI</strong> (Asynchronous Server Gateway Interface).</p>
+
+        <div class="analogy-card">
+            <div class="icon">🍳</div>
+            <h4>Аналогия: повар-синхронщик vs повар-асинхронщик</h4>
+            <p style="color:#b0b0cc; margin:0;">
+                <strong style="color:#98c379;">WSGI-повар</strong> готовит одно блюдо от начала до конца. Пока суп варится 10 минут — он стоит и ждёт, не берёт новые заказы.<br><br>
+                <strong style="color:#56b6c2;">ASGI-повар</strong> ставит суп на плиту и, пока тот варится, начинает резать салат. Когда суп готов — возвращается к нему. Один повар жонглирует множеством блюд одновременно.
+            </p>
+        </div>
+
+        <h3 style="margin-top: 28px;">async и await — как это работает</h3>
+        <p>В обычном (синхронном) Python код выполняется строка за строкой. Если одна строка ждёт ответа от базы данных — вся программа стоит. <code>async</code> и <code>await</code> решают эту проблему:</p>
+
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 16px 0;">
+            <div class="code-block" style="margin: 0;">
+                <div class="code-header"><span>Синхронный Flask</span></div>
+                <div class="code-body">
+<pre><span class="dec">@app.route</span>(<span class="str">"/data"</span>)
+<span class="kw">def</span> <span class="fn">get_data</span>():
+    <span class="cm"># Ждём ответ от БД — поток заблокирован</span>
+    <span class="var">result</span> <span class="op">=</span> <span class="var">db</span>.<span class="fn">query</span>(<span class="str">"SELECT ..."</span>)
+    <span class="kw">return</span> <span class="fn">jsonify</span>(<span class="var">result</span>)</pre>
+                </div>
+            </div>
+            <div class="code-block" style="margin: 0;">
+                <div class="code-header"><span>Асинхронный FastAPI</span></div>
+                <div class="code-body">
+<pre><span class="dec">@app.get</span>(<span class="str">"/data"</span>)
+<span class="kw">async def</span> <span class="fn">get_data</span>():
+    <span class="cm"># Ждём ответ от БД — поток свободен</span>
+    <span class="var">result</span> <span class="op">=</span> <span class="kw">await</span> <span class="var">db</span>.<span class="fn">query</span>(<span class="str">"SELECT ..."</span>)
+    <span class="kw">return</span> <span class="var">result</span></pre>
+                </div>
+            </div>
+        </div>
+
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 16px 0;">
+            <div style="background: rgba(198,120,221,0.08); border: 1px solid rgba(198,120,221,0.2); border-radius: 12px; padding: 16px;">
+                <strong style="color: #c678dd; font-size: 14px;">async def</strong>
+                <p style="color: #99bbdd; font-size: 13px; margin-top: 8px; line-height: 1.6;">
+                    Объявляет функцию асинхронной — она <em>умеет</em> отдавать управление, пока ждёт чего-то (ответ от БД, HTTP-запрос, файл).
+                </p>
+            </div>
+            <div style="background: rgba(86,182,194,0.08); border: 1px solid rgba(86,182,194,0.2); border-radius: 12px; padding: 16px;">
+                <strong style="color: #56b6c2; font-size: 14px;">await</strong>
+                <p style="color: #99bbdd; font-size: 13px; margin-top: 8px; line-height: 1.6;">
+                    «Подожди результат, а пока — займись другими задачами». Именно в этой точке Python переключается на другую работу вместо простоя.
+                </p>
+            </div>
+        </div>
+
+        <h3 style="margin-top: 28px;">Uvicorn — ASGI-сервер</h3>
+        <p><strong>Uvicorn</strong> — для ASGI то же, что Gunicorn для WSGI: запускает асинхронное Python-приложение и обрабатывает входящие соединения.</p>
+
+        <div class="arch-diagram">
+            <div style="font-size: 13px; color: #6a6a8a; margin-bottom: 12px;">Продакшен-схема (ASGI):</div>
+            <div class="arch-row">
+                <div class="arch-box client-box" style="min-width: auto; padding: 12px 16px;">
+                    👤 Клиент
+                </div>
+                <div class="arch-arrow">&#10132;</div>
+                <div class="arch-box" style="background: rgba(126,184,255,0.12); border: 2px solid #7eb8ff; color: #7eb8ff; min-width: auto; padding: 12px 16px;">
+                    🏢 Nginx<small>веб-сервер</small>
+                </div>
+                <div class="arch-arrow">&#10132;</div>
+                <div class="arch-box" style="background: rgba(86,182,194,0.12); border: 2px solid #56b6c2; color: #56b6c2; min-width: auto; padding: 12px 16px;">
+                    ⚡ Uvicorn<small>ASGI-сервер</small>
+                </div>
+                <div class="arch-arrow">&#10132;</div>
+                <div class="arch-box" style="background: rgba(152,195,121,0.12); border: 2px solid #98c379; color: #98c379; min-width: auto; padding: 12px 16px;">
+                    ⚙️ FastAPI<small>приложение</small>
+                </div>
+                <div class="arch-arrow">&#10132;</div>
+                <div class="arch-box db-box" style="min-width: auto; padding: 12px 16px;">
+                    🗄️ БД<small>PostgreSQL</small>
+                </div>
+            </div>
+        </div>
+
+        <!-- WebSocket -->
+        <h3 style="margin-top: 32px;">WebSocket — постоянное соединение</h3>
+        <p>Обычный HTTP работает по принципу «запрос → ответ»: клиент спрашивает, сервер отвечает, соединение закрывается. А что если серверу нужно <em>самому</em> отправить данные клиенту — например, новое сообщение в чате?</p>
+
+        <div class="analogy-card">
+            <div class="icon">📞</div>
+            <h4>Аналогия: SMS vs телефонный звонок</h4>
+            <p style="color:#b0b0cc; margin:0;">
+                <strong style="color:#7eb8ff;">HTTP</strong> — это SMS: ты отправляешь сообщение → получаешь ответ → связь прервана. Чтобы узнать новости, нужно снова написать.<br><br>
+                <strong style="color:#56b6c2;">WebSocket</strong> — это телефонный звонок: вы оба на линии и в любой момент можете сказать что-то другому. Связь держится, пока кто-то не повесит трубку.
+            </p>
+        </div>
+
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 16px 0;">
+            <div style="background: rgba(126,184,255,0.08); border: 1px solid rgba(126,184,255,0.2); border-radius: 12px; padding: 20px;">
+                <strong style="color: #7eb8ff; font-size: 16px;">HTTP</strong>
+                <div style="color: #b0b0cc; font-size: 14px; margin-top: 12px; line-height: 1.7;">
+                    Клиент → запрос → ответ → соединение закрыто.<br>
+                    Хочешь новые данные? Отправляй новый запрос.<br>
+                    <span style="color: #6a6a8a;">Подходит для: API, загрузка страниц, отправка форм.</span>
+                </div>
+            </div>
+            <div style="background: rgba(86,182,194,0.08); border: 1px solid rgba(86,182,194,0.2); border-radius: 12px; padding: 20px;">
+                <strong style="color: #56b6c2; font-size: 16px;">WebSocket</strong>
+                <div style="color: #b0b0cc; font-size: 14px; margin-top: 12px; line-height: 1.7;">
+                    Клиент ↔ сервер — постоянная связь.<br>
+                    Сервер сам отправляет данные в любой момент.<br>
+                    <span style="color: #6a6a8a;">Подходит для: чаты, онлайн-игры, биржевые котировки, уведомления.</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="info-box">
+            <strong>Почему это связано с ASGI?</strong> WSGI не поддерживает WebSocket — он рассчитан на «запрос → ответ». ASGI изначально создавался для длительных соединений, поэтому FastAPI + Uvicorn умеют работать с WebSocket из коробки. Flask может работать с WebSocket только через дополнительные библиотеки.
+        </div>
+
+        <!-- Summary table -->
+        <h3 style="margin-top: 32px;">Сводная таблица</h3>
+        <div style="overflow-x: auto; margin: 16px 0;">
+            <table style="width: 100%; border-collapse: collapse; font-size: 14px;">
+                <thead>
+                    <tr style="border-bottom: 2px solid #2a2a4a;">
+                        <th style="text-align: left; padding: 12px; color: #6a6a8a;"></th>
+                        <th style="text-align: center; padding: 12px; color: #98c379;">WSGI</th>
+                        <th style="text-align: center; padding: 12px; color: #56b6c2;">ASGI</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr style="border-bottom: 1px solid #1a1a3a;">
+                        <td style="padding: 12px; color: #b0b0cc;">Протокол</td>
+                        <td style="padding: 12px; text-align: center; color: #99bbdd;">Синхронный</td>
+                        <td style="padding: 12px; text-align: center; color: #99bbdd;">Асинхронный</td>
+                    </tr>
+                    <tr style="border-bottom: 1px solid #1a1a3a;">
+                        <td style="padding: 12px; color: #b0b0cc;">Серверы</td>
+                        <td style="padding: 12px; text-align: center; color: #99bbdd;">Gunicorn, uWSGI</td>
+                        <td style="padding: 12px; text-align: center; color: #99bbdd;">Uvicorn, Daphne</td>
+                    </tr>
+                    <tr style="border-bottom: 1px solid #1a1a3a;">
+                        <td style="padding: 12px; color: #b0b0cc;">Фреймворки</td>
+                        <td style="padding: 12px; text-align: center; color: #99bbdd;">Flask, Django</td>
+                        <td style="padding: 12px; text-align: center; color: #99bbdd;">FastAPI, Django (4.0+)</td>
+                    </tr>
+                    <tr style="border-bottom: 1px solid #1a1a3a;">
+                        <td style="padding: 12px; color: #b0b0cc;">WebSocket</td>
+                        <td style="padding: 12px; text-align: center; color: #e06c75;">Нет</td>
+                        <td style="padding: 12px; text-align: center; color: #98c379;">Да</td>
+                    </tr>
+                    <tr>
+                        <td style="padding: 12px; color: #b0b0cc;">Когда выбирать</td>
+                        <td style="padding: 12px; text-align: center; color: #99bbdd;">REST API, обычные сайты</td>
+                        <td style="padding: 12px; text-align: center; color: #99bbdd;">Чаты, стриминг, real-time</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div class="warn-box">
+            <strong>Не пугайся!</strong> В нашем курсе мы используем Flask + встроенный dev-сервер — этого достаточно для обучения. Знать про WSGI/ASGI полезно для общей картины, но прямо сейчас это не понадобится.
+        </div>
+    </div>
+
+    <!-- 2. Flask basics -->
+    <div class="section">
+        <h2>2. Минимальный Flask-сервер</h2>
+        <p>Установим Flask и напишем сервер в 7 строк:</p>
+
+        <div class="code-block">
+            <div class="code-header"><span>Терминал</span><button class="code-copy" onclick="copyCode(this)">Копировать</button></div>
+            <div class="code-body"><pre><span class="var">pip</span> <span class="fn">install</span> flask</pre></div>
+        </div>
+
+        <div class="code-block">
+            <div class="code-header"><span>app.py — минимальный сервер</span><button class="code-copy" onclick="copyCode(this)">Копировать</button></div>
+            <div class="code-body">
+<pre><span class="kw">from</span> <span class="var">flask</span> <span class="kw">import</span> <span class="var">Flask</span>, <span class="var">jsonify</span>
+
+<span class="var">app</span> <span class="op">=</span> <span class="var">Flask</span>(<span class="var">__name__</span>)
+
+<span class="dec">@app.route</span>(<span class="str">"/"</span>)
+<span class="kw">def</span> <span class="fn">hello</span>():
+    <span class="kw">return</span> <span class="fn">jsonify</span>({<span class="str">"message"</span>: <span class="str">"Привет! Сервер работает"</span>})
+
+<span class="kw">if</span> <span class="var">__name__</span> <span class="op">==</span> <span class="str">"__main__"</span>:
+    <span class="var">app</span>.<span class="fn">run</span>(<span class="var">debug</span><span class="op">=</span><span class="num">True</span>)</pre>
+            </div>
+        </div>
+
+        <div class="code-block">
+            <div class="code-header"><span>Терминал — запуск</span><button class="code-copy" onclick="copyCode(this)">Копировать</button></div>
+            <div class="code-body">
+<pre><span class="var">python</span> app.py
+<span class="cm"># * Running on http://127.0.0.1:5000</span></pre>
+            </div>
+        </div>
+
+        <div class="info-box">
+            <strong>@app.route("/")</strong> — это <em>декоратор</em>. Он говорит Flask: «Когда кто-то зайдёт на адрес <code>/</code>, вызови функцию <code>hello()</code> и верни результат клиенту».
+            Каждый URL = один декоратор + одна функция.
+        </div>
+
+        <p>Теперь можно отправить запрос из другого скрипта:</p>
+
+        <div class="code-block">
+            <div class="code-header"><span>client.py — проверяем сервер</span><button class="code-copy" onclick="copyCode(this)">Копировать</button></div>
+            <div class="code-body">
+<pre><span class="kw">import</span> <span class="var">requests</span>
+
+<span class="var">response</span> <span class="op">=</span> <span class="var">requests</span>.<span class="fn">get</span>(<span class="str">"http://127.0.0.1:5000/"</span>)
+<span class="fn">print</span>(<span class="var">response</span>.<span class="fn">json</span>())
+<span class="cm"># {"message": "Привет! Сервер работает"}</span></pre>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3. Database (SQLite) -->
+    <div class="section">
+        <h2>3. База данных — SQLite</h2>
+        <p><span class="key" style="color:#a78bfa;">SQLite</span> — это база данных, которая хранится в одном файле. Она встроена в Python (не нужно ничего устанавливать). Данные хранятся в <span class="key-y">таблицах</span> — как в Excel, но с суперспособностями.</p>
+
+        <h3>Структура таблицы</h3>
+
+        <div class="schema-visual">
+            <div class="schema-entity">
+                <div class="schema-entity-header">users</div>
+                <div class="schema-entity-body">
+                    <div class="schema-field"><span class="fname">id</span> <span><span class="ftype">INTEGER</span><span class="fpk"> PK</span></span></div>
+                    <div class="schema-field"><span class="fname">name</span> <span class="ftype">TEXT</span></div>
+                    <div class="schema-field"><span class="fname">email</span> <span class="ftype">TEXT</span></div>
+                    <div class="schema-field"><span class="fname">age</span> <span class="ftype">INTEGER</span></div>
+                </div>
+            </div>
+        </div>
+
+        <h3>SQL-запросы</h3>
+        <p>Нажми на тип операции, чтобы увидеть SQL-запрос и его результат:</p>
+
+        <div class="sql-viz">
+            <div class="sql-header">
+                <span>SQL Explorer</span>
+            </div>
+            <div class="sql-body">
+                <div class="sql-tabs">
+                    <div class="sql-tab active" onclick="showSql('create')">CREATE</div>
+                    <div class="sql-tab" onclick="showSql('insert')">INSERT</div>
+                    <div class="sql-tab" onclick="showSql('select')">SELECT</div>
+                    <div class="sql-tab" onclick="showSql('update')">UPDATE</div>
+                    <div class="sql-tab" onclick="showSql('delete')">DELETE</div>
+                </div>
+
+                <div class="sql-content active" id="sql-create">
+                    <div class="code-block" style="margin:0 0 12px 0;">
+                        <div class="code-body">
+<pre><span class="kw">CREATE TABLE IF NOT EXISTS</span> <span class="var">users</span> (
+    <span class="var">id</span>    <span class="fn">INTEGER</span> <span class="kw">PRIMARY KEY AUTOINCREMENT</span>,
+    <span class="var">name</span>  <span class="fn">TEXT</span> <span class="kw">NOT NULL</span>,
+    <span class="var">email</span> <span class="fn">TEXT</span> <span class="kw">NOT NULL</span>,
+    <span class="var">age</span>   <span class="fn">INTEGER</span>
+);</pre>
+                        </div>
+                    </div>
+                    <p style="color:#8888aa; font-size:14px; margin:0;">Создаёт таблицу <code>users</code> с 4 колонками. <code>id</code> — автоматический счётчик (Primary Key).</p>
+                </div>
+
+                <div class="sql-content" id="sql-insert">
+                    <div class="code-block" style="margin:0 0 12px 0;">
+                        <div class="code-body">
+<pre><span class="kw">INSERT INTO</span> <span class="var">users</span> (<span class="var">name</span>, <span class="var">email</span>, <span class="var">age</span>)
+<span class="kw">VALUES</span> (<span class="str">'Анна'</span>, <span class="str">'anna@mail.ru'</span>, <span class="num">25</span>);</pre>
+                        </div>
+                    </div>
+                    <table class="db-table">
+                        <tr><th>id</th><th>name</th><th>email</th><th>age</th></tr>
+                        <tr class="highlight"><td class="pk">1</td><td>Анна</td><td>anna@mail.ru</td><td>25</td></tr>
+                    </table>
+                    <p style="color:#98c379; font-size:13px; margin:8px 0 0;">&#10003; Добавлена 1 запись. id = 1 назначен автоматически.</p>
+                </div>
+
+                <div class="sql-content" id="sql-select">
+                    <div class="code-block" style="margin:0 0 12px 0;">
+                        <div class="code-body">
+<pre><span class="cm">-- Все пользователи</span>
+<span class="kw">SELECT</span> <span class="op">*</span> <span class="kw">FROM</span> <span class="var">users</span>;
+
+<span class="cm">-- Только имя и email, где возраст > 20</span>
+<span class="kw">SELECT</span> <span class="var">name</span>, <span class="var">email</span> <span class="kw">FROM</span> <span class="var">users</span> <span class="kw">WHERE</span> <span class="var">age</span> <span class="op">></span> <span class="num">20</span>;
+
+<span class="cm">-- Один пользователь по id</span>
+<span class="kw">SELECT</span> <span class="op">*</span> <span class="kw">FROM</span> <span class="var">users</span> <span class="kw">WHERE</span> <span class="var">id</span> <span class="op">=</span> <span class="num">1</span>;</pre>
+                        </div>
+                    </div>
+                    <table class="db-table">
+                        <tr><th>id</th><th>name</th><th>email</th><th>age</th></tr>
+                        <tr><td class="pk">1</td><td>Анна</td><td>anna@mail.ru</td><td>25</td></tr>
+                        <tr><td class="pk">2</td><td>Борис</td><td>boris@ya.ru</td><td>30</td></tr>
+                        <tr><td class="pk">3</td><td>Вера</td><td>vera@gmail.com</td><td>22</td></tr>
+                    </table>
+                </div>
+
+                <div class="sql-content" id="sql-update">
+                    <div class="code-block" style="margin:0 0 12px 0;">
+                        <div class="code-body">
+<pre><span class="kw">UPDATE</span> <span class="var">users</span>
+<span class="kw">SET</span> <span class="var">age</span> <span class="op">=</span> <span class="num">26</span>
+<span class="kw">WHERE</span> <span class="var">id</span> <span class="op">=</span> <span class="num">1</span>;</pre>
+                        </div>
+                    </div>
+                    <table class="db-table">
+                        <tr><th>id</th><th>name</th><th>email</th><th>age</th></tr>
+                        <tr class="highlight"><td class="pk">1</td><td>Анна</td><td>anna@mail.ru</td><td><strong style="color:#98c379;">26</strong> <span style="color:#e06c75; text-decoration:line-through; font-size:12px;">25</span></td></tr>
+                        <tr><td class="pk">2</td><td>Борис</td><td>boris@ya.ru</td><td>30</td></tr>
+                    </table>
+                    <p style="color:#98c379; font-size:13px; margin:8px 0 0;">&#10003; Обновлена 1 запись: age 25 → 26</p>
+                </div>
+
+                <div class="sql-content" id="sql-delete">
+                    <div class="code-block" style="margin:0 0 12px 0;">
+                        <div class="code-body">
+<pre><span class="kw">DELETE FROM</span> <span class="var">users</span>
+<span class="kw">WHERE</span> <span class="var">id</span> <span class="op">=</span> <span class="num">2</span>;</pre>
+                        </div>
+                    </div>
+                    <table class="db-table">
+                        <tr><th>id</th><th>name</th><th>email</th><th>age</th></tr>
+                        <tr><td class="pk">1</td><td>Анна</td><td>anna@mail.ru</td><td>25</td></tr>
+                        <tr class="delete-row"><td class="pk" style="text-decoration:line-through;">2</td><td style="text-decoration:line-through;">Борис</td><td style="text-decoration:line-through;">boris@ya.ru</td><td style="text-decoration:line-through;">30</td></tr>
+                        <tr><td class="pk">3</td><td>Вера</td><td>vera@gmail.com</td><td>22</td></tr>
+                    </table>
+                    <p style="color:#e06c75; font-size:13px; margin:8px 0 0;">&#10005; Удалена запись с id = 2</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 4. Interactive table editor -->
+    <div class="section">
+        <h2>4. Интерактивная база данных</h2>
+        <p>Попробуй добавлять и удалять записи — посмотри, как меняется таблица и какие SQL-запросы выполняются:</p>
+
+        <div class="table-editor">
+            <h4>Таблица: users</h4>
+            <div class="te-controls">
+                <input class="te-input" id="te-name" placeholder="Имя">
+                <input class="te-input" id="te-email" placeholder="Email">
+                <input class="te-input" id="te-age" placeholder="Возраст" type="number" style="width:90px;">
+                <button class="te-btn add" onclick="teAdd()">+ INSERT</button>
+                <button class="te-btn reset" onclick="teReset()">Сброс</button>
+            </div>
+            <table class="db-table" id="teTable">
+                <thead><tr><th>id</th><th>name</th><th>email</th><th>age</th><th></th></tr></thead>
+                <tbody id="teBody"></tbody>
+            </table>
+            <div class="te-log" id="teLog"></div>
+        </div>
+    </div>
+
+    <!-- 5. Full CRUD API -->
+    <div class="section">
+        <h2>5. Полный CRUD API на Flask + SQLite</h2>
+        <p>Теперь соберём всё вместе: Flask-сервер, который работает с базой данных. <span class="key-y">CRUD</span> — это 4 базовые операции: <span class="key-g">C</span>reate, <span class="key">R</span>ead, <span class="key-y">U</span>pdate, <span class="key-r">D</span>elete.</p>
+
+        <h3>Эндпоинты API</h3>
+        <p>Нажми на эндпоинт, чтобы увидеть код Flask-функции:</p>
+
+        <div class="endpoint-builder">
+            <div class="ep-row" onclick="toggleEp('ep-get-all')">
+                <span class="ep-method get">GET</span>
+                <span class="ep-path">/api/users</span>
+                <span class="ep-desc">Список всех пользователей</span>
+            </div>
+            <div class="ep-detail" id="ep-get-all">
+                <div class="code-block" style="margin:0;">
+                    <div class="code-body">
+<pre><span class="dec">@app.route</span>(<span class="str">"/api/users"</span>)
+<span class="kw">def</span> <span class="fn">get_users</span>():
+    <span class="var">conn</span> <span class="op">=</span> <span class="fn">get_db</span>()
+    <span class="var">users</span> <span class="op">=</span> <span class="var">conn</span>.<span class="fn">execute</span>(<span class="str">"SELECT * FROM users"</span>).<span class="fn">fetchall</span>()
+    <span class="kw">return</span> <span class="fn">jsonify</span>([<span class="fn">dict</span>(<span class="var">u</span>) <span class="kw">for</span> <span class="var">u</span> <span class="kw">in</span> <span class="var">users</span>])</pre>
+                    </div>
+                </div>
+            </div>
+
+            <div class="ep-row" onclick="toggleEp('ep-get-one')">
+                <span class="ep-method get">GET</span>
+                <span class="ep-path">/api/users/&lt;id&gt;</span>
+                <span class="ep-desc">Один пользователь по ID</span>
+            </div>
+            <div class="ep-detail" id="ep-get-one">
+                <div class="code-block" style="margin:0;">
+                    <div class="code-body">
+<pre><span class="dec">@app.route</span>(<span class="str">"/api/users/&lt;int:user_id&gt;"</span>)
+<span class="kw">def</span> <span class="fn">get_user</span>(<span class="var">user_id</span>):
+    <span class="var">conn</span> <span class="op">=</span> <span class="fn">get_db</span>()
+    <span class="var">user</span> <span class="op">=</span> <span class="var">conn</span>.<span class="fn">execute</span>(
+        <span class="str">"SELECT * FROM users WHERE id = ?"</span>, (<span class="var">user_id</span>,)
+    ).<span class="fn">fetchone</span>()
+    <span class="kw">if</span> <span class="var">user</span> <span class="kw">is</span> <span class="num">None</span>:
+        <span class="kw">return</span> <span class="fn">jsonify</span>({<span class="str">"error"</span>: <span class="str">"Not found"</span>}), <span class="num">404</span>
+    <span class="kw">return</span> <span class="fn">jsonify</span>(<span class="fn">dict</span>(<span class="var">user</span>))</pre>
+                    </div>
+                </div>
+            </div>
+
+            <div class="ep-row" onclick="toggleEp('ep-post')">
+                <span class="ep-method post">POST</span>
+                <span class="ep-path">/api/users</span>
+                <span class="ep-desc">Создать пользователя</span>
+            </div>
+            <div class="ep-detail" id="ep-post">
+                <div class="code-block" style="margin:0;">
+                    <div class="code-body">
+<pre><span class="dec">@app.route</span>(<span class="str">"/api/users"</span>, <span class="var">methods</span><span class="op">=</span>[<span class="str">"POST"</span>])
+<span class="kw">def</span> <span class="fn">create_user</span>():
+    <span class="var">data</span> <span class="op">=</span> <span class="var">request</span>.<span class="fn">get_json</span>()
+    <span class="var">conn</span> <span class="op">=</span> <span class="fn">get_db</span>()
+    <span class="var">conn</span>.<span class="fn">execute</span>(
+        <span class="str">"INSERT INTO users (name, email, age) VALUES (?, ?, ?)"</span>,
+        (<span class="var">data</span>[<span class="str">"name"</span>], <span class="var">data</span>[<span class="str">"email"</span>], <span class="var">data</span>.<span class="fn">get</span>(<span class="str">"age"</span>))
+    )
+    <span class="var">conn</span>.<span class="fn">commit</span>()
+    <span class="kw">return</span> <span class="fn">jsonify</span>({<span class="str">"created"</span>: <span class="num">True</span>}), <span class="num">201</span></pre>
+                    </div>
+                </div>
+            </div>
+
+            <div class="ep-row" onclick="toggleEp('ep-put')">
+                <span class="ep-method put">PUT</span>
+                <span class="ep-path">/api/users/&lt;id&gt;</span>
+                <span class="ep-desc">Обновить пользователя</span>
+            </div>
+            <div class="ep-detail" id="ep-put">
+                <div class="code-block" style="margin:0;">
+                    <div class="code-body">
+<pre><span class="dec">@app.route</span>(<span class="str">"/api/users/&lt;int:user_id&gt;"</span>, <span class="var">methods</span><span class="op">=</span>[<span class="str">"PUT"</span>])
+<span class="kw">def</span> <span class="fn">update_user</span>(<span class="var">user_id</span>):
+    <span class="var">data</span> <span class="op">=</span> <span class="var">request</span>.<span class="fn">get_json</span>()
+    <span class="var">conn</span> <span class="op">=</span> <span class="fn">get_db</span>()
+    <span class="var">conn</span>.<span class="fn">execute</span>(
+        <span class="str">"UPDATE users SET name=?, email=?, age=? WHERE id=?"</span>,
+        (<span class="var">data</span>[<span class="str">"name"</span>], <span class="var">data</span>[<span class="str">"email"</span>], <span class="var">data</span>.<span class="fn">get</span>(<span class="str">"age"</span>), <span class="var">user_id</span>)
+    )
+    <span class="var">conn</span>.<span class="fn">commit</span>()
+    <span class="kw">return</span> <span class="fn">jsonify</span>({<span class="str">"updated"</span>: <span class="num">True</span>})</pre>
+                    </div>
+                </div>
+            </div>
+
+            <div class="ep-row" onclick="toggleEp('ep-delete')">
+                <span class="ep-method delete">DELETE</span>
+                <span class="ep-path">/api/users/&lt;id&gt;</span>
+                <span class="ep-desc">Удалить пользователя</span>
+            </div>
+            <div class="ep-detail" id="ep-delete">
+                <div class="code-block" style="margin:0;">
+                    <div class="code-body">
+<pre><span class="dec">@app.route</span>(<span class="str">"/api/users/&lt;int:user_id&gt;"</span>, <span class="var">methods</span><span class="op">=</span>[<span class="str">"DELETE"</span>])
+<span class="kw">def</span> <span class="fn">delete_user</span>(<span class="var">user_id</span>):
+    <span class="var">conn</span> <span class="op">=</span> <span class="fn">get_db</span>()
+    <span class="var">conn</span>.<span class="fn">execute</span>(<span class="str">"DELETE FROM users WHERE id = ?"</span>, (<span class="var">user_id</span>,))
+    <span class="var">conn</span>.<span class="fn">commit</span>()
+    <span class="kw">return</span> <span class="fn">jsonify</span>({<span class="str">"deleted"</span>: <span class="num">True</span>})</pre>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="warn-box">
+            <strong>Почему (user_id,) с запятой?</strong> Это кортеж из одного элемента. SQLite ожидает кортеж параметров для защиты от SQL-инъекций. Знак <code>?</code> в SQL — это placeholder, который безопасно подставляет значение.
+        </div>
+    </div>
+
+    <!-- 6. Full code -->
+    <div class="section">
+        <h2>6. Полный код сервера</h2>
+        <p>Вот весь файл <code>app.py</code>, который можно скопировать и запустить:</p>
+
+        <div class="code-block">
+            <div class="code-header"><span>app.py — полный CRUD API</span><button class="code-copy" onclick="copyCode(this)">Копировать</button></div>
+            <div class="code-body">
+<pre><span class="kw">import</span> <span class="var">sqlite3</span>
+<span class="kw">from</span> <span class="var">flask</span> <span class="kw">import</span> <span class="var">Flask</span>, <span class="var">jsonify</span>, <span class="var">request</span>, <span class="var">g</span>
+
+<span class="var">app</span> <span class="op">=</span> <span class="var">Flask</span>(<span class="var">__name__</span>)
+<span class="var">DATABASE</span> <span class="op">=</span> <span class="str">"users.db"</span>
+
+<span class="cm"># --- Подключение к БД ---</span>
+<span class="kw">def</span> <span class="fn">get_db</span>():
+    <span class="kw">if</span> <span class="str">"db"</span> <span class="kw">not in</span> <span class="var">g</span>:
+        <span class="var">g</span>.<span class="var">db</span> <span class="op">=</span> <span class="var">sqlite3</span>.<span class="fn">connect</span>(<span class="var">DATABASE</span>)
+        <span class="var">g</span>.<span class="var">db</span>.<span class="var">row_factory</span> <span class="op">=</span> <span class="var">sqlite3</span>.<span class="var">Row</span>  <span class="cm"># чтобы строки вели себя как словари</span>
+    <span class="kw">return</span> <span class="var">g</span>.<span class="var">db</span>
+
+<span class="dec">@app.teardown_appcontext</span>
+<span class="kw">def</span> <span class="fn">close_db</span>(<span class="var">exception</span>):
+    <span class="var">db</span> <span class="op">=</span> <span class="var">g</span>.<span class="fn">pop</span>(<span class="str">"db"</span>, <span class="num">None</span>)
+    <span class="kw">if</span> <span class="var">db</span>:
+        <span class="var">db</span>.<span class="fn">close</span>()
+
+<span class="cm"># --- Создание таблицы при старте ---</span>
+<span class="kw">def</span> <span class="fn">init_db</span>():
+    <span class="kw">with</span> <span class="var">app</span>.<span class="fn">app_context</span>():
+        <span class="var">db</span> <span class="op">=</span> <span class="fn">get_db</span>()
+        <span class="var">db</span>.<span class="fn">execute</span>(<span class="str">"""
+            CREATE TABLE IF NOT EXISTS users (
+                id    INTEGER PRIMARY KEY AUTOINCREMENT,
+                name  TEXT NOT NULL,
+                email TEXT NOT NULL,
+                age   INTEGER
+            )
+        """</span>)
+        <span class="var">db</span>.<span class="fn">commit</span>()
+
+<span class="cm"># --- GET /api/users ---</span>
+<span class="dec">@app.route</span>(<span class="str">"/api/users"</span>)
+<span class="kw">def</span> <span class="fn">get_users</span>():
+    <span class="var">users</span> <span class="op">=</span> <span class="fn">get_db</span>().<span class="fn">execute</span>(<span class="str">"SELECT * FROM users"</span>).<span class="fn">fetchall</span>()
+    <span class="kw">return</span> <span class="fn">jsonify</span>([<span class="fn">dict</span>(<span class="var">u</span>) <span class="kw">for</span> <span class="var">u</span> <span class="kw">in</span> <span class="var">users</span>])
+
+<span class="cm"># --- GET /api/users/&lt;id&gt; ---</span>
+<span class="dec">@app.route</span>(<span class="str">"/api/users/&lt;int:uid&gt;"</span>)
+<span class="kw">def</span> <span class="fn">get_user</span>(<span class="var">uid</span>):
+    <span class="var">user</span> <span class="op">=</span> <span class="fn">get_db</span>().<span class="fn">execute</span>(<span class="str">"SELECT * FROM users WHERE id=?"</span>, (<span class="var">uid</span>,)).<span class="fn">fetchone</span>()
+    <span class="kw">if not</span> <span class="var">user</span>:
+        <span class="kw">return</span> <span class="fn">jsonify</span>({<span class="str">"error"</span>: <span class="str">"Not found"</span>}), <span class="num">404</span>
+    <span class="kw">return</span> <span class="fn">jsonify</span>(<span class="fn">dict</span>(<span class="var">user</span>))
+
+<span class="cm"># --- POST /api/users ---</span>
+<span class="dec">@app.route</span>(<span class="str">"/api/users"</span>, <span class="var">methods</span><span class="op">=</span>[<span class="str">"POST"</span>])
+<span class="kw">def</span> <span class="fn">create_user</span>():
+    <span class="var">data</span> <span class="op">=</span> <span class="var">request</span>.<span class="fn">get_json</span>()
+    <span class="var">db</span> <span class="op">=</span> <span class="fn">get_db</span>()
+    <span class="var">db</span>.<span class="fn">execute</span>(
+        <span class="str">"INSERT INTO users (name, email, age) VALUES (?, ?, ?)"</span>,
+        (<span class="var">data</span>[<span class="str">"name"</span>], <span class="var">data</span>[<span class="str">"email"</span>], <span class="var">data</span>.<span class="fn">get</span>(<span class="str">"age"</span>))
+    )
+    <span class="var">db</span>.<span class="fn">commit</span>()
+    <span class="kw">return</span> <span class="fn">jsonify</span>({<span class="str">"created"</span>: <span class="num">True</span>}), <span class="num">201</span>
+
+<span class="cm"># --- PUT /api/users/&lt;id&gt; ---</span>
+<span class="dec">@app.route</span>(<span class="str">"/api/users/&lt;int:uid&gt;"</span>, <span class="var">methods</span><span class="op">=</span>[<span class="str">"PUT"</span>])
+<span class="kw">def</span> <span class="fn">update_user</span>(<span class="var">uid</span>):
+    <span class="var">data</span> <span class="op">=</span> <span class="var">request</span>.<span class="fn">get_json</span>()
+    <span class="var">db</span> <span class="op">=</span> <span class="fn">get_db</span>()
+    <span class="var">db</span>.<span class="fn">execute</span>(
+        <span class="str">"UPDATE users SET name=?, email=?, age=? WHERE id=?"</span>,
+        (<span class="var">data</span>[<span class="str">"name"</span>], <span class="var">data</span>[<span class="str">"email"</span>], <span class="var">data</span>.<span class="fn">get</span>(<span class="str">"age"</span>), <span class="var">uid</span>)
+    )
+    <span class="var">db</span>.<span class="fn">commit</span>()
+    <span class="kw">return</span> <span class="fn">jsonify</span>({<span class="str">"updated"</span>: <span class="num">True</span>})
+
+<span class="cm"># --- DELETE /api/users/&lt;id&gt; ---</span>
+<span class="dec">@app.route</span>(<span class="str">"/api/users/&lt;int:uid&gt;"</span>, <span class="var">methods</span><span class="op">=</span>[<span class="str">"DELETE"</span>])
+<span class="kw">def</span> <span class="fn">delete_user</span>(<span class="var">uid</span>):
+    <span class="var">db</span> <span class="op">=</span> <span class="fn">get_db</span>()
+    <span class="var">db</span>.<span class="fn">execute</span>(<span class="str">"DELETE FROM users WHERE id=?"</span>, (<span class="var">uid</span>,))
+    <span class="var">db</span>.<span class="fn">commit</span>()
+    <span class="kw">return</span> <span class="fn">jsonify</span>({<span class="str">"deleted"</span>: <span class="num">True</span>})
+
+<span class="cm"># --- Запуск ---</span>
+<span class="kw">if</span> <span class="var">__name__</span> <span class="op">==</span> <span class="str">"__main__"</span>:
+    <span class="fn">init_db</span>()
+    <span class="var">app</span>.<span class="fn">run</span>(<span class="var">debug</span><span class="op">=</span><span class="num">True</span>)</pre>
+            </div>
+        </div>
+
+        <div class="success-box">
+            <strong>Готово!</strong> Запусти <code>python app.py</code> — и у тебя работающий веб-сервис с базой данных. Можно тестировать через <code>requests</code> из части 2, через браузер, или через <code>curl</code>.
+        </div>
+    </div>
+
+    <!-- 7. Client examples -->
+    <div class="section">
+        <h2>7. Тестируем свой API</h2>
+        <p>Пока сервер работает (<code>python app.py</code>), открой второй терминал и запусти клиентский скрипт:</p>
+
+        <div class="code-block">
+            <div class="code-header"><span>test_api.py — тестируем все CRUD-операции</span><button class="code-copy" onclick="copyCode(this)">Копировать</button></div>
+            <div class="code-body">
+<pre><span class="kw">import</span> <span class="var">requests</span>
+
+<span class="var">BASE</span> <span class="op">=</span> <span class="str">"http://127.0.0.1:5000/api/users"</span>
+
+<span class="cm"># 1. Создаём пользователя (POST)</span>
+<span class="var">r</span> <span class="op">=</span> <span class="var">requests</span>.<span class="fn">post</span>(<span class="var">BASE</span>, <span class="var">json</span><span class="op">=</span>{<span class="str">"name"</span>: <span class="str">"Анна"</span>, <span class="str">"email"</span>: <span class="str">"anna@mail.ru"</span>, <span class="str">"age"</span>: <span class="num">25</span>})
+<span class="fn">print</span>(<span class="str">"CREATE:"</span>, <span class="var">r</span>.<span class="var">status_code</span>, <span class="var">r</span>.<span class="fn">json</span>())
+
+<span class="cm"># 2. Читаем всех (GET)</span>
+<span class="var">r</span> <span class="op">=</span> <span class="var">requests</span>.<span class="fn">get</span>(<span class="var">BASE</span>)
+<span class="fn">print</span>(<span class="str">"READ ALL:"</span>, <span class="var">r</span>.<span class="fn">json</span>())
+
+<span class="cm"># 3. Читаем одного (GET)</span>
+<span class="var">r</span> <span class="op">=</span> <span class="var">requests</span>.<span class="fn">get</span>(<span class="str">f"</span><span class="op">{</span><span class="var">BASE</span><span class="op">}</span><span class="str">/1"</span>)
+<span class="fn">print</span>(<span class="str">"READ ONE:"</span>, <span class="var">r</span>.<span class="fn">json</span>())
+
+<span class="cm"># 4. Обновляем (PUT)</span>
+<span class="var">r</span> <span class="op">=</span> <span class="var">requests</span>.<span class="fn">put</span>(<span class="str">f"</span><span class="op">{</span><span class="var">BASE</span><span class="op">}</span><span class="str">/1"</span>, <span class="var">json</span><span class="op">=</span>{<span class="str">"name"</span>: <span class="str">"Анна М."</span>, <span class="str">"email"</span>: <span class="str">"anna@mail.ru"</span>, <span class="str">"age"</span>: <span class="num">26</span>})
+<span class="fn">print</span>(<span class="str">"UPDATE:"</span>, <span class="var">r</span>.<span class="fn">json</span>())
+
+<span class="cm"># 5. Удаляем (DELETE)</span>
+<span class="var">r</span> <span class="op">=</span> <span class="var">requests</span>.<span class="fn">delete</span>(<span class="str">f"</span><span class="op">{</span><span class="var">BASE</span><span class="op">}</span><span class="str">/1"</span>)
+<span class="fn">print</span>(<span class="str">"DELETE:"</span>, <span class="var">r</span>.<span class="fn">json</span>())</pre>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===== TASKS ===== -->
+
+    <!-- Task 1: CRUD matching -->
+    <div class="section" id="sec-task1">
+        <div class="task-block">
+            <div class="task-label">Задание 1</div>
+            <h3>Сопоставь CRUD с SQL и HTTP</h3>
+            <p>Нажми на элемент слева, затем на соответствующий справа:</p>
+            <div class="match-container">
+                <div class="match-col">
+                    <h4>CRUD-операция</h4>
+                    <div class="match-item" data-match="c" onclick="selectMatch(this, 'left')">Create (Создать)</div>
+                    <div class="match-item" data-match="r" onclick="selectMatch(this, 'left')">Read (Прочитать)</div>
+                    <div class="match-item" data-match="u" onclick="selectMatch(this, 'left')">Update (Обновить)</div>
+                    <div class="match-item" data-match="d" onclick="selectMatch(this, 'left')">Delete (Удалить)</div>
+                </div>
+                <div class="match-col">
+                    <h4>SQL + HTTP</h4>
+                    <div class="match-item" data-match="r" onclick="selectMatch(this, 'right')">SELECT + GET</div>
+                    <div class="match-item" data-match="d" onclick="selectMatch(this, 'right')">DELETE + DELETE</div>
+                    <div class="match-item" data-match="c" onclick="selectMatch(this, 'right')">INSERT + POST</div>
+                    <div class="match-item" data-match="u" onclick="selectMatch(this, 'right')">UPDATE + PUT</div>
+                </div>
+            </div>
+            <div class="quiz-feedback" id="feedback1"></div>
+        </div>
+    </div>
+
+    <!-- Task 2: Code fill — route decorator -->
+    <div class="section" id="sec-task2">
+        <div class="task-block">
+            <div class="task-label">Задание 2</div>
+            <h3>Допиши Flask-эндпоинт</h3>
+            <p>Заполни пропуски, чтобы создать эндпоинт для получения одного пользователя:</p>
+            <div class="code-fill">
+<pre>
+<span class="dec">@app.</span><input type="text" id="f2a" placeholder="???" style="width:140px;">(<span class="str">"/api/users/&lt;int:uid&gt;"</span>)
+<span class="kw">def</span> <span class="fn">get_user</span>(uid):
+    user = get_db().<input type="text" id="f2b" placeholder="???" style="width:140px;">(
+        <span class="str">"SELECT * FROM users WHERE id=?"</span>, (uid,)
+    ).fetchone()
+    <span class="kw">return</span> <input type="text" id="f2c" placeholder="???" style="width:140px;">(dict(user))
+</pre>
+            </div>
+            <button class="check-btn" onclick="checkFillFlask()">Проверить</button>
+            <div class="quiz-feedback" id="feedback2"></div>
+        </div>
+    </div>
+
+    <!-- Task 3: SQL quiz -->
+    <div class="section" id="sec-task3">
+        <div class="task-block">
+            <div class="task-label">Задание 3</div>
+            <h3>Какой SQL-запрос выполнит этот код?</h3>
+            <div class="code-block" style="margin-bottom: 16px;">
+                <div class="code-body">
+<pre><span class="var">db</span>.<span class="fn">execute</span>(
+    <span class="str">"INSERT INTO users (name, email, age) VALUES (?, ?, ?)"</span>,
+    (<span class="str">"Дима"</span>, <span class="str">"dima@ya.ru"</span>, <span class="num">28</span>)
+)</pre>
+                </div>
+            </div>
+            <p>Что произойдёт в базе данных?</p>
+            <div class="quiz-options">
+                <div class="quiz-option" onclick="checkQuiz(this, false, 3, 'SELECT читает данные, а INSERT — создаёт новую запись.')">
+                    Прочитает пользователя &laquo;Дима&raquo; из таблицы
+                </div>
+                <div class="quiz-option" onclick="checkQuiz(this, true, 3, 'Верно! INSERT INTO добавляет новую строку в таблицу users с указанными данными.')">
+                    Добавит новую строку: Дима, dima@ya.ru, 28
+                </div>
+                <div class="quiz-option" onclick="checkQuiz(this, false, 3, 'UPDATE обновляет существующую запись, а здесь INSERT — создание новой.')">
+                    Обновит email у существующего пользователя Дима
+                </div>
+                <div class="quiz-option" onclick="checkQuiz(this, false, 3, 'DELETE удаляет, а INSERT — добавляет. Противоположные операции!')">
+                    Удалит пользователя с именем &laquo;Дима&raquo;
+                </div>
+            </div>
+            <div class="quiz-feedback" id="feedback3"></div>
+        </div>
+    </div>
+
+    <!-- Task 4: Security quiz (SQL injection) -->
+    <div class="section" id="sec-task4">
+        <div class="task-block">
+            <div class="task-label">Задание 4</div>
+            <h3>Безопасность: SQL-инъекции</h3>
+            <p>Какой вариант кода <strong>безопасен</strong> от SQL-инъекций?</p>
+            <div class="quiz-options">
+                <div class="quiz-option" onclick="checkQuiz(this, false, 4, 'Опасно! Подставляя строку напрямую через f-string, злоумышленник может вставить свой SQL-код: например name = &quot;; DROP TABLE users; --&quot;')">
+                    <code>db.execute(f"SELECT * FROM users WHERE name='{name}'")</code>
+                </div>
+                <div class="quiz-option" onclick="checkQuiz(this, true, 4, 'Верно! Знак ? — это placeholder. SQLite сам экранирует значение, и SQL-инъекция невозможна.')">
+                    <code>db.execute("SELECT * FROM users WHERE name=?", (name,))</code>
+                </div>
+                <div class="quiz-option" onclick="checkQuiz(this, false, 4, 'Опасно! Конкатенация строк — такая же проблема, как f-string. Злоумышленник может внедрить свой SQL.')">
+                    <code>db.execute("SELECT * FROM users WHERE name='" + name + "'")</code>
+                </div>
+            </div>
+            <div class="quiz-feedback" id="feedback4"></div>
+        </div>
+    </div>
+
+    <!-- Task 5: Build full flow -->
+    <div class="section" id="sec-task5">
+        <div class="task-block">
+            <div class="task-label">Задание 5</div>
+            <h3>Полный цикл: от запроса до БД</h3>
+            <p>Расставь шаги в правильном порядке: что происходит, когда клиент делает <code>POST /api/users</code>?</p>
+            <div class="quiz-options" id="orderOptions">
+                <div class="quiz-option order-opt" data-order="4" onclick="checkOrder(this, 4)">SQLite добавляет строку в таблицу</div>
+                <div class="quiz-option order-opt" data-order="2" onclick="checkOrder(this, 2)">Flask находит функцию с @app.route("/api/users", methods=["POST"])</div>
+                <div class="quiz-option order-opt" data-order="6" onclick="checkOrder(this, 6)">Клиент получает {"created": true} и статус 201</div>
+                <div class="quiz-option order-opt" data-order="1" onclick="checkOrder(this, 1)">Клиент отправляет requests.post() с JSON-данными</div>
+                <div class="quiz-option order-opt" data-order="3" onclick="checkOrder(this, 3)">Функция читает JSON через request.get_json()</div>
+                <div class="quiz-option order-opt" data-order="5" onclick="checkOrder(this, 5)">Flask формирует JSON-ответ через jsonify()</div>
+            </div>
+            <div class="quiz-feedback" id="feedback5"></div>
+        </div>
+    </div>
+
+    <!-- ===== ADVANCED TASKS ===== -->
+
+    <!-- Task 6: Status codes -->
+    <div class="section" id="sec-task6">
+        <div class="task-block">
+            <div class="task-label">Задание 6 — Собеседование</div>
+            <h3>Коды ответов HTTP</h3>
+            <p>Клиент отправляет <code>POST /api/users</code> с корректным JSON. Сервер успешно создаёт запись. Какой код ответа <strong>правильно</strong> вернуть?</p>
+            <div class="quiz-options">
+                <div class="quiz-option" onclick="checkQuiz(this, false, 6, '200 — это «OK», подходит для GET. Но при создании ресурса принято возвращать 201.')">
+                    <code>200 OK</code>
+                </div>
+                <div class="quiz-option" onclick="checkQuiz(this, true, 6, 'Верно! 201 Created — стандартный ответ при успешном создании ресурса. Это частый вопрос на собеседованиях.')">
+                    <code>201 Created</code>
+                </div>
+                <div class="quiz-option" onclick="checkQuiz(this, false, 6, '204 No Content — используется когда серверу нечего возвращать (например, после DELETE). При POST обычно возвращают созданный объект.')">
+                    <code>204 No Content</code>
+                </div>
+                <div class="quiz-option" onclick="checkQuiz(this, false, 6, '301 — это редирект (переехал навсегда). К созданию ресурса не относится.')">
+                    <code>301 Moved Permanently</code>
+                </div>
+            </div>
+            <div class="quiz-feedback" id="feedback6"></div>
+        </div>
+    </div>
+
+    <!-- Task 7: Idempotency -->
+    <div class="section" id="sec-task7">
+        <div class="task-block">
+            <div class="task-label">Задание 7 — Собеседование</div>
+            <h3>Идемпотентность HTTP-методов</h3>
+            <p><strong>Идемпотентный</strong> метод — если отправить один и тот же запрос 10 раз, результат будет таким же, как при одном запросе. Какой метод <strong>НЕ</strong> идемпотентный?</p>
+            <div class="quiz-options">
+                <div class="quiz-option" onclick="checkQuiz(this, false, 7, 'GET — идемпотентный. Сколько раз ни запроси данные — они не изменятся от самого запроса.')">
+                    <code>GET</code> — получить данные
+                </div>
+                <div class="quiz-option" onclick="checkQuiz(this, true, 7, 'Верно! POST создаёт новый ресурс при каждом вызове. 10 одинаковых POST — 10 новых записей в базе. Это классический вопрос на собеседовании.')">
+                    <code>POST</code> — создать ресурс
+                </div>
+                <div class="quiz-option" onclick="checkQuiz(this, false, 7, 'PUT — идемпотентный. Сколько раз ни отправь PUT /users/1 с одними данными — результат один: запись обновлена.')">
+                    <code>PUT</code> — заменить ресурс
+                </div>
+                <div class="quiz-option" onclick="checkQuiz(this, false, 7, 'DELETE — идемпотентный. Первый вызов удалит запись, повторные ничего не изменят (запись уже удалена).')">
+                    <code>DELETE</code> — удалить ресурс
+                </div>
+            </div>
+            <div class="quiz-feedback" id="feedback7"></div>
+        </div>
+    </div>
+
+    <!-- Task 8: Error handling -->
+    <div class="section" id="sec-task8">
+        <div class="task-block">
+            <div class="task-label">Задание 8 — Собеседование</div>
+            <h3>Обработка ошибок в API</h3>
+            <p>Клиент отправляет <code>GET /api/users/999</code>, но пользователя с id=999 нет в базе. Что должен вернуть сервер?</p>
+            <div class="quiz-options">
+                <div class="quiz-option" onclick="checkQuiz(this, false, 8, '200 с пустым телом — плохая практика. Клиент не поймёт, что ресурс не найден, и может обработать пустой ответ как успешный.')">
+                    <code>200 OK</code> с пустым телом
+                </div>
+                <div class="quiz-option" onclick="checkQuiz(this, false, 8, '500 — ошибка сервера. Но здесь сервер работает нормально — просто ресурс не найден. 500 означает баг на сервере.')">
+                    <code>500 Internal Server Error</code>
+                </div>
+                <div class="quiz-option" onclick="checkQuiz(this, true, 8, 'Верно! 404 Not Found — ресурс не существует. Хорошая практика — вернуть JSON с пояснением: {\"error\": \"User not found\"}.')">
+                    <code>404 Not Found</code> с JSON-ошибкой
+                </div>
+                <div class="quiz-option" onclick="checkQuiz(this, false, 8, '403 — запрещён доступ (нет прав). Но здесь проблема не в правах, а в том, что ресурса не существует.')">
+                    <code>403 Forbidden</code>
+                </div>
+            </div>
+            <div class="quiz-feedback" id="feedback8"></div>
+        </div>
+    </div>
+
+    <!-- Task 9: Code fill — error handling endpoint -->
+    <div class="section" id="sec-task9">
+        <div class="task-block">
+            <div class="task-label">Задание 9</div>
+            <h3>Допиши обработку ошибки 404</h3>
+            <p>Заполни пропуски, чтобы эндпоинт возвращал 404, если пользователь не найден:</p>
+            <div class="code-fill">
+<pre>
+<span class="dec">@app.route</span>(<span class="str">"/api/users/&lt;int:uid&gt;"</span>)
+<span class="kw">def</span> <span class="fn">get_user</span>(uid):
+    user = get_db().execute(
+        <span class="str">"SELECT * FROM users WHERE id=?"</span>, (uid,)
+    ).<input type="text" id="f9a" placeholder="???" style="width:140px;">()
+    <span class="kw">if</span> <input type="text" id="f9b" placeholder="???" style="width:140px;">:
+        <span class="kw">return</span> jsonify({<span class="str">"error"</span>: <span class="str">"Not found"</span>}), <input type="text" id="f9c" placeholder="???" style="width:60px;">
+    <span class="kw">return</span> jsonify(dict(user))
+</pre>
+            </div>
+            <button class="check-btn" onclick="checkFill9()">Проверить</button>
+            <div class="quiz-feedback" id="feedback9"></div>
+        </div>
+    </div>
+
+    <!-- Task 10: REST naming -->
+    <div class="section" id="sec-task10">
+        <div class="task-block">
+            <div class="task-label">Задание 10 — Собеседование</div>
+            <h3>Правильные URL в REST API</h3>
+            <p>Какой URL <strong>соответствует</strong> REST-стандартам для получения списка всех книг?</p>
+            <div class="quiz-options">
+                <div class="quiz-option" onclick="checkQuiz(this, false, 10, 'Глагол getBooks в URL — антипаттерн в REST. Действие определяется HTTP-методом (GET), а URL описывает ресурс.')">
+                    <code>GET /api/getBooks</code>
+                </div>
+                <div class="quiz-option" onclick="checkQuiz(this, false, 10, 'POST используется для создания, а не получения. Для чтения данных — GET.')">
+                    <code>POST /api/books/list</code>
+                </div>
+                <div class="quiz-option" onclick="checkQuiz(this, true, 10, 'Верно! REST-стиль: существительное во множественном числе (/books), действие определяется методом (GET = получить список). Это один из первых вопросов на собеседовании по API.')">
+                    <code>GET /api/books</code>
+                </div>
+                <div class="quiz-option" onclick="checkQuiz(this, false, 10, 'Единственное число /book для коллекции — не по стандарту. Коллекция = множественное число: /books.')">
+                    <code>GET /api/book/all</code>
+                </div>
+            </div>
+            <div class="quiz-feedback" id="feedback10"></div>
+        </div>
+    </div>
+
+    <!-- Task 11: POST vs PUT deep -->
+    <div class="section" id="sec-task11">
+        <div class="task-block">
+            <div class="task-label">Задание 11 — Собеседование</div>
+            <h3>POST vs PUT: тонкая разница</h3>
+            <p>У тебя есть пользователь <code>{"id": 1, "name": "Анна", "email": "anna@mail.ru", "age": 25}</code>. Ты отправляешь:</p>
+            <div class="code-block" style="margin-bottom: 16px;">
+                <div class="code-body">
+<pre><span class="var">requests</span>.<span class="fn">put</span>(<span class="str">"/api/users/1"</span>, <span class="var">json</span><span class="op">=</span>{<span class="str">"name"</span>: <span class="str">"Анна М."</span>, <span class="str">"email"</span>: <span class="str">"anna@mail.ru"</span>})</pre>
+                </div>
+            </div>
+            <p>Заметь: поле <code>age</code> не передано. Что должно произойти с <code>age</code> по стандарту REST?</p>
+            <div class="quiz-options">
+                <div class="quiz-option" onclick="checkQuiz(this, true, 11, 'Верно! PUT заменяет ресурс ЦЕЛИКОМ. Если поле не передано — оно обнуляется. Для частичного обновления используют PATCH. Это важная разница для собеседований!')">
+                    <code>age</code> станет <code>null</code> — PUT заменяет ресурс целиком
+                </div>
+                <div class="quiz-option" onclick="checkQuiz(this, false, 11, 'Это поведение PATCH (частичное обновление), а не PUT. PUT по стандарту заменяет весь ресурс.')">
+                    <code>age</code> останется <code>25</code> — PUT обновляет только переданные поля
+                </div>
+                <div class="quiz-option" onclick="checkQuiz(this, false, 11, 'Сервер не должен падать из-за отсутствия необязательного поля. Он должен обработать запрос по правилам PUT.')">
+                    Сервер вернёт ошибку — все поля обязательны
+                </div>
+            </div>
+            <div class="quiz-feedback" id="feedback11"></div>
+        </div>
+    </div>
+
+    <!-- Task 12: WSGI/ASGI -->
+    <div class="section" id="sec-task12">
+        <div class="task-block">
+            <div class="task-label">Задание 12 — Собеседование</div>
+            <h3>WSGI vs ASGI</h3>
+            <p>Тебя на собеседовании спрашивают: «Почему нельзя использовать встроенный сервер Flask в продакшене и что нужно поставить вместо него?» Выбери <strong>правильную</strong> цепочку для продакшен-деплоя Flask:</p>
+            <div class="quiz-options">
+                <div class="quiz-option" onclick="checkQuiz(this, false, 12, 'Uvicorn — ASGI-сервер для асинхронных фреймворков (FastAPI). Flask работает по стандарту WSGI, ему нужен WSGI-сервер.')">
+                    Nginx → Uvicorn → Flask → БД
+                </div>
+                <div class="quiz-option" onclick="checkQuiz(this, true, 12, 'Верно! Nginx принимает соединения и раздаёт статику, Gunicorn (WSGI-сервер) запускает воркеры Flask-приложения, Flask обрабатывает логику и ходит в БД.')">
+                    Nginx → Gunicorn → Flask → БД
+                </div>
+                <div class="quiz-option" onclick="checkQuiz(this, false, 12, 'Nginx не умеет запускать Python-код напрямую. Между ними нужен WSGI-сервер (Gunicorn) как «переводчик».')">
+                    Nginx → Flask → БД (без посредника)
+                </div>
+                <div class="quiz-option" onclick="checkQuiz(this, false, 12, 'Apache + mod_wsgi — рабочий вариант, но Gunicorn в связке с Flask считается современным стандартом. Apache чаще используется в legacy-проектах.')">
+                    Apache → Flask → БД
+                </div>
+            </div>
+            <div class="quiz-feedback" id="feedback12"></div>
+        </div>
+    </div>
+
+    <!-- Task 13: SQL injection attack -->
+    <div class="section" id="sec-task13">
+        <div class="task-block">
+            <div class="task-label">Задание 13 — Собеседование</div>
+            <h3>SQL-инъекция: что произойдёт?</h3>
+            <p>Сервер использует <strong>небезопасный</strong> код:</p>
+            <div class="code-block" style="margin-bottom: 16px;">
+                <div class="code-body">
+<pre><span class="var">name</span> <span class="op">=</span> <span class="var">request</span>.<span class="fn">args</span>[<span class="str">"name"</span>]
+<span class="var">db</span>.<span class="fn">execute</span>(<span class="str">f"SELECT * FROM users WHERE name = '</span><span class="op">{</span><span class="var">name</span><span class="op">}</span><span class="str">'"</span>)</pre>
+                </div>
+            </div>
+            <p>Злоумышленник отправляет запрос: <code>GET /api/users?name=' OR '1'='1</code></p>
+            <p>Какой SQL в итоге выполнит сервер?</p>
+            <div class="quiz-options">
+                <div class="quiz-option" onclick="checkQuiz(this, false, 13, 'Это был бы безопасный вариант с placeholder (?). Но здесь строка подставляется напрямую через f-string.')">
+                    <code>SELECT * FROM users WHERE name = ?</code> — параметр подставится безопасно
+                </div>
+                <div class="quiz-option" onclick="checkQuiz(this, true, 13, 'Верно! Условие превращается в WHERE name = \\'\\' OR \\'1\\'=\\'1\\' — это ВСЕГДА истина. Сервер вернёт ВСЮ таблицу users. Вот почему f-string в SQL — это дыра в безопасности.')">
+                    <code>SELECT * FROM users WHERE name = '' OR '1'='1'</code> — вернёт ВСЕХ пользователей
+                </div>
+                <div class="quiz-option" onclick="checkQuiz(this, false, 13, 'Сервер не ищет буквальный текст запроса. f-string подставляет значение переменной name прямо в SQL-строку без экранирования.')">
+                    <code>SELECT * FROM users WHERE name = '\\' OR \\'1\\'=\\'1'</code> — сервер экранирует кавычки
+                </div>
+            </div>
+            <div class="quiz-feedback" id="feedback13"></div>
+        </div>
+    </div>
+
+    <!-- Task 14: Debug response -->
+    <div class="section" id="sec-task14">
+        <div class="task-block">
+            <div class="task-label">Задание 14</div>
+            <h3>Отладка: что не так с ответом?</h3>
+            <p>Клиент отправляет запрос и получает неожиданный результат:</p>
+            <div class="code-block" style="margin-bottom: 16px;">
+                <div class="code-body">
+<pre><span class="var">r</span> <span class="op">=</span> <span class="var">requests</span>.<span class="fn">post</span>(<span class="str">"http://127.0.0.1:5000/api/users"</span>,
+                    <span class="var">data</span><span class="op">=</span>{<span class="str">"name"</span>: <span class="str">"Иван"</span>, <span class="str">"email"</span>: <span class="str">"ivan@ya.ru"</span>})
+<span class="fn">print</span>(<span class="var">r</span>.<span class="var">status_code</span>)  <span class="cm"># 400 Bad Request</span></pre>
+                </div>
+            </div>
+            <p>Сервер ожидает JSON и использует <code>request.get_json()</code>. Почему запрос падает?</p>
+            <div class="quiz-options">
+                <div class="quiz-option" onclick="checkQuiz(this, false, 14, 'URL правильный — сервер на нём слушает. Проблема в формате передаваемых данных.')">
+                    Неправильный URL — сервер не слушает на этом адресе
+                </div>
+                <div class="quiz-option" onclick="checkQuiz(this, true, 14, 'Верно! data= отправляет данные как form-data (application/x-www-form-urlencoded), а не JSON. Нужно использовать json= вместо data=. Это одна из самых частых ошибок у начинающих.')">
+                    Использован <code>data=</code> вместо <code>json=</code> — сервер получает form-data, а не JSON
+                </div>
+                <div class="quiz-option" onclick="checkQuiz(this, false, 14, 'POST — правильный метод для создания. Проблема не в методе, а в формате данных.')">
+                    Нужно использовать <code>PUT</code> вместо <code>POST</code>
+                </div>
+                <div class="quiz-option" onclick="checkQuiz(this, false, 14, 'Запрос синтаксически корректен — Python его отправляет. Проблема в том, КАК данные кодируются.')">
+                    Ошибка синтаксиса в Python-коде
+                </div>
+            </div>
+            <div class="quiz-feedback" id="feedback14"></div>
+        </div>
+    </div>
+
+    <!-- Task 15: Architecture match -->
+    <div class="section" id="sec-task15">
+        <div class="task-block">
+            <div class="task-label">Задание 15 — Собеседование</div>
+            <h3>Сопоставь технологии и роли</h3>
+            <p>Нажми на элемент слева, затем на соответствующий справа:</p>
+            <div class="match-container" id="match2">
+                <div class="match-col">
+                    <h4>Технология</h4>
+                    <div class="match-item" data-match="ws" onclick="selectMatch2(this, 'left')">Nginx</div>
+                    <div class="match-item" data-match="wsgi" onclick="selectMatch2(this, 'left')">Gunicorn</div>
+                    <div class="match-item" data-match="fw" onclick="selectMatch2(this, 'left')">Flask</div>
+                    <div class="match-item" data-match="db" onclick="selectMatch2(this, 'left')">SQLite</div>
+                    <div class="match-item" data-match="asgi" onclick="selectMatch2(this, 'left')">Uvicorn</div>
+                </div>
+                <div class="match-col">
+                    <h4>Роль</h4>
+                    <div class="match-item" data-match="fw" onclick="selectMatch2(this, 'right')">Веб-фреймворк (WSGI)</div>
+                    <div class="match-item" data-match="asgi" onclick="selectMatch2(this, 'right')">ASGI-сервер</div>
+                    <div class="match-item" data-match="db" onclick="selectMatch2(this, 'right')">Встроенная база данных</div>
+                    <div class="match-item" data-match="ws" onclick="selectMatch2(this, 'right')">Веб-сервер / reverse proxy</div>
+                    <div class="match-item" data-match="wsgi" onclick="selectMatch2(this, 'right')">WSGI-сервер</div>
+                </div>
+            </div>
+            <div class="quiz-feedback" id="feedback15"></div>
+        </div>
+    </div>
+
+    <!-- Finish banner -->
+    <div class="finish-banner" id="finishBanner">
+        <div class="trophy">🏆</div>
+        <h2>Курс пройден!</h2>
+        <p>Ты освоил полный цикл: от понимания веб-сервисов до создания своего API с базой данных.</p>
+        <p style="color:#b0b0cc;">
+            <strong style="color:#7eb8ff;">Часть 1:</strong> Что такое веб-сервис, HTTP-методы и коды ответов<br>
+            <strong style="color:#98c379;">Часть 2:</strong> Библиотека requests — GET, POST, params, обработка ошибок<br>
+            <strong style="color:#e5c07b;">Часть 3:</strong> Flask-сервер, SQLite, CRUD API, безопасность
+        </p>
+        <p style="margin-top: 20px; color: #e5c07b; font-weight: 600; font-size: 18px;">15 / 15 заданий выполнено (все 3 части)</p>
+    </div>
+
+</div>
+
+<!-- Score bar -->
+<div class="score-bar">
+    <div class="score-inner">
+        <div class="score-text">Баллы: <span id="scoreNum">0</span> / 15</div>
+        <div class="score-stars" id="scoreStars">
+            <span class="star">&#9733;</span>
+            <span class="star">&#9733;</span>
+            <span class="star">&#9733;</span>
+            <span class="star">&#9733;</span>
+            <span class="star">&#9733;</span>
+            <span class="star">&#9733;</span>
+            <span class="star">&#9733;</span>
+            <span class="star">&#9733;</span>
+            <span class="star">&#9733;</span>
+            <span class="star">&#9733;</span>
+            <span class="star">&#9733;</span>
+            <span class="star">&#9733;</span>
+            <span class="star">&#9733;</span>
+            <span class="star">&#9733;</span>
+            <span class="star">&#9733;</span>
+        </div>
+    </div>
+</div>
+
+<script>
+    // ---- State ----
+    let score = 0;
+    const totalTasks = 15;
+    const completedTasks = new Set();
+    let matchState = { left: null, right: null };
+    let matchedCount = 0;
+    let orderNext = 1;
+
+    // ---- Scroll reveal ----
+    const sections = document.querySelectorAll('.section');
+    const observer = new IntersectionObserver(entries => {
+        entries.forEach(e => { if (e.isIntersecting) e.target.classList.add('visible'); });
+    }, { threshold: 0.15 });
+    sections.forEach(s => observer.observe(s));
+
+    // ---- Progress ----
+    function updateProgress() {
+        document.getElementById('progressFill').style.width = (score / totalTasks * 100) + '%';
+    }
+
+    // ---- Score ----
+    function addScore(taskId) {
+        if (completedTasks.has(taskId)) return;
+        completedTasks.add(taskId);
+        score++;
+        document.getElementById('scoreNum').textContent = score;
+        document.querySelectorAll('.star')[score - 1].classList.add('earned');
+        updateProgress();
+        if (score === totalTasks) {
+            document.getElementById('finishBanner').classList.add('show');
+            setTimeout(() => {
+                document.getElementById('finishBanner').scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }, 300);
+        }
+    }
+
+    // ---- Architecture tooltip ----
+    function showArchTip(which) {
+        ['client', 'flask', 'db'].forEach(k => {
+            document.getElementById('arch-tip-' + k).classList.remove('show');
+        });
+        document.getElementById('arch-tip-' + which).classList.add('show');
+    }
+
+    // ---- SQL tabs ----
+    function showSql(which) {
+        document.querySelectorAll('.sql-tab').forEach(t => t.classList.remove('active'));
+        document.querySelectorAll('.sql-content').forEach(c => c.classList.remove('active'));
+        event.target.classList.add('active');
+        document.getElementById('sql-' + which).classList.add('active');
+    }
+
+    // ---- Endpoint toggle ----
+    function toggleEp(id) {
+        const el = document.getElementById(id);
+        const wasOpen = el.classList.contains('show');
+        document.querySelectorAll('.ep-detail').forEach(d => d.classList.remove('show'));
+        document.querySelectorAll('.ep-row').forEach(r => r.classList.remove('active'));
+        if (!wasOpen) {
+            el.classList.add('show');
+            el.previousElementSibling.classList.add('active');
+        }
+    }
+
+    // ---- Quiz ----
+    function checkQuiz(el, correct, taskId, feedback) {
+        const parent = el.closest('.quiz-options');
+        const options = parent.querySelectorAll('.quiz-option');
+        options.forEach(o => o.classList.add('disabled'));
+        const fb = document.getElementById('feedback' + taskId);
+        if (correct) {
+            el.classList.add('correct');
+            fb.className = 'quiz-feedback show correct';
+            fb.textContent = '\u2713 ' + feedback;
+            addScore(taskId);
+        } else {
+            el.classList.add('wrong');
+            fb.className = 'quiz-feedback show wrong';
+            fb.textContent = '\u2717 ' + feedback;
+            setTimeout(() => {
+                options.forEach(o => o.classList.remove('disabled', 'wrong'));
+                fb.classList.remove('show');
+            }, 2000);
+        }
+    }
+
+    // ---- Match ----
+    function selectMatch(el, side) {
+        if (el.classList.contains('matched')) return;
+        const col = el.closest('.match-col');
+        col.querySelectorAll('.match-item').forEach(i => {
+            if (!i.classList.contains('matched')) i.classList.remove('selected');
+        });
+        el.classList.add('selected');
+        matchState[side] = el;
+
+        if (matchState.left && matchState.right) {
+            if (matchState.left.dataset.match === matchState.right.dataset.match) {
+                matchState.left.classList.remove('selected');
+                matchState.right.classList.remove('selected');
+                matchState.left.classList.add('matched');
+                matchState.right.classList.add('matched');
+                matchedCount++;
+                if (matchedCount === 4) {
+                    addScore(1);
+                    const fb = document.getElementById('feedback1');
+                    fb.className = 'quiz-feedback show correct';
+                    fb.textContent = '\u2713 Отлично! CRUD полностью сопоставлен с SQL и HTTP.';
+                }
+            } else {
+                matchState.left.classList.add('wrong-match');
+                matchState.right.classList.add('wrong-match');
+                const l = matchState.left, r = matchState.right;
+                setTimeout(() => {
+                    l.classList.remove('selected', 'wrong-match');
+                    r.classList.remove('selected', 'wrong-match');
+                }, 600);
+            }
+            matchState.left = null;
+            matchState.right = null;
+        }
+    }
+
+    // ---- Code fill Flask ----
+    function checkFillFlask() {
+        const a = document.getElementById('f2a');
+        const b = document.getElementById('f2b');
+        const c = document.getElementById('f2c');
+        let ok = true;
+
+        if (a.value.trim() === 'route') {
+            a.classList.add('correct'); a.classList.remove('wrong');
+        } else { a.classList.add('wrong'); a.classList.remove('correct'); ok = false; }
+
+        if (b.value.trim() === 'execute') {
+            b.classList.add('correct'); b.classList.remove('wrong');
+        } else { b.classList.add('wrong'); b.classList.remove('correct'); ok = false; }
+
+        if (c.value.trim() === 'jsonify') {
+            c.classList.add('correct'); c.classList.remove('wrong');
+        } else { c.classList.add('wrong'); c.classList.remove('correct'); ok = false; }
+
+        const fb = document.getElementById('feedback2');
+        if (ok) {
+            fb.className = 'quiz-feedback show correct';
+            fb.textContent = '\u2713 Верно! @app.route регистрирует URL, .execute() выполняет SQL, jsonify() формирует JSON-ответ.';
+            addScore(2);
+        } else {
+            fb.className = 'quiz-feedback show wrong';
+            fb.textContent = '\u2717 Подсказка: декоратор — route, метод БД — execute, для JSON-ответа — jsonify.';
+        }
+    }
+
+    // ---- Order ----
+    function checkOrder(el, order) {
+        if (el.classList.contains('correct') || el.classList.contains('disabled')) return;
+        if (order === orderNext) {
+            el.classList.add('correct', 'disabled');
+            el.innerHTML = `<span style="color:#98c379; font-weight:700; margin-right:8px;">${orderNext}.</span> ${el.innerHTML}`;
+            orderNext++;
+            if (orderNext > 6) {
+                addScore(5);
+                const fb = document.getElementById('feedback5');
+                fb.className = 'quiz-feedback show correct';
+                fb.textContent = '\u2713 Превосходно! Ты понимаешь полный путь данных: клиент \u2192 Flask \u2192 SQLite \u2192 Flask \u2192 клиент.';
+            }
+        } else {
+            el.classList.add('wrong');
+            setTimeout(() => el.classList.remove('wrong'), 600);
+        }
+    }
+
+    // ---- Interactive table editor ----
+    let teData = [
+        { id: 1, name: 'Анна', email: 'anna@mail.ru', age: 25 },
+        { id: 2, name: 'Борис', email: 'boris@ya.ru', age: 30 },
+    ];
+    let teNextId = 3;
+
+    function teRender() {
+        const tbody = document.getElementById('teBody');
+        tbody.innerHTML = '';
+        teData.forEach(row => {
+            const tr = document.createElement('tr');
+            tr.innerHTML = `
+                <td class="pk">${row.id}</td>
+                <td>${row.name}</td>
+                <td>${row.email}</td>
+                <td>${row.age || 'NULL'}</td>
+                <td><span class="delete-x" onclick="teDelete(${row.id})">\u2715</span></td>
+            `;
+            tbody.appendChild(tr);
+        });
+    }
+
+    function teAdd() {
+        const name = document.getElementById('te-name').value.trim();
+        const email = document.getElementById('te-email').value.trim();
+        const age = document.getElementById('te-age').value.trim();
+        if (!name || !email) {
+            teLog('Заполни имя и email!', 'err');
+            return;
+        }
+        const id = teNextId++;
+        teData.push({ id, name, email, age: age ? parseInt(age) : null });
+        teLog(`INSERT INTO users (name, email, age) VALUES ('${name}', '${email}', ${age || 'NULL'})`, 'sql');
+        teLog(`\u2713 Добавлен id=${id}`, 'ok');
+        teRender();
+        document.getElementById('te-name').value = '';
+        document.getElementById('te-email').value = '';
+        document.getElementById('te-age').value = '';
+    }
+
+    function teDelete(id) {
+        teData = teData.filter(r => r.id !== id);
+        teLog(`DELETE FROM users WHERE id = ${id}`, 'sql');
+        teLog(`\u2713 Удалена запись id=${id}`, 'ok');
+        teRender();
+    }
+
+    function teReset() {
+        teData = [
+            { id: 1, name: 'Анна', email: 'anna@mail.ru', age: 25 },
+            { id: 2, name: 'Борис', email: 'boris@ya.ru', age: 30 },
+        ];
+        teNextId = 3;
+        teLog('Таблица сброшена', 'ok');
+        teRender();
+    }
+
+    function teLog(msg, type) {
+        const log = document.getElementById('teLog');
+        const div = document.createElement('div');
+        div.className = 'log-line log-' + type;
+        div.textContent = (type === 'sql' ? '> ' : '  ') + msg;
+        log.appendChild(div);
+        log.scrollTop = log.scrollHeight;
+    }
+
+    teRender();
+
+    // ---- Code fill Task 9 ----
+    function checkFill9() {
+        const a = document.getElementById('f9a');
+        const b = document.getElementById('f9b');
+        const c = document.getElementById('f9c');
+        let ok = true;
+
+        if (a.value.trim() === 'fetchone') {
+            a.classList.add('correct'); a.classList.remove('wrong');
+        } else { a.classList.add('wrong'); a.classList.remove('correct'); ok = false; }
+
+        if (['not user', 'user is None', 'user == None', 'not user'].includes(b.value.trim())) {
+            b.classList.add('correct'); b.classList.remove('wrong');
+        } else { b.classList.add('wrong'); b.classList.remove('correct'); ok = false; }
+
+        if (c.value.trim() === '404') {
+            c.classList.add('correct'); c.classList.remove('wrong');
+        } else { c.classList.add('wrong'); c.classList.remove('correct'); ok = false; }
+
+        const fb = document.getElementById('feedback9');
+        if (ok) {
+            fb.className = 'quiz-feedback show correct';
+            fb.textContent = '\u2713 Верно! fetchone() возвращает одну строку (или None), проверяем not user, и возвращаем 404.';
+            addScore(9);
+        } else {
+            fb.className = 'quiz-feedback show wrong';
+            fb.textContent = '\u2717 Подсказка: метод для одной строки — fetchone, проверка — not user, код ошибки — 404.';
+        }
+    }
+
+    // ---- Match Task 15 ----
+    let match2State = { left: null, right: null };
+    let matched2Count = 0;
+
+    function selectMatch2(el, side) {
+        if (el.classList.contains('matched')) return;
+        const col = el.closest('.match-col');
+        col.querySelectorAll('.match-item').forEach(i => {
+            if (!i.classList.contains('matched')) i.classList.remove('selected');
+        });
+        el.classList.add('selected');
+        match2State[side] = el;
+
+        if (match2State.left && match2State.right) {
+            if (match2State.left.dataset.match === match2State.right.dataset.match) {
+                match2State.left.classList.remove('selected');
+                match2State.right.classList.remove('selected');
+                match2State.left.classList.add('matched');
+                match2State.right.classList.add('matched');
+                matched2Count++;
+                if (matched2Count === 5) {
+                    addScore(15);
+                    const fb = document.getElementById('feedback15');
+                    fb.className = 'quiz-feedback show correct';
+                    fb.textContent = '\u2713 Отлично! Ты понимаешь роль каждой технологии в продакшен-архитектуре.';
+                }
+            } else {
+                match2State.left.classList.add('wrong-match');
+                match2State.right.classList.add('wrong-match');
+                const l = match2State.left, r = match2State.right;
+                setTimeout(() => {
+                    l.classList.remove('selected', 'wrong-match');
+                    r.classList.remove('selected', 'wrong-match');
+                }, 600);
+            }
+            match2State.left = null;
+            match2State.right = null;
+        }
+    }
+
+    // ---- Copy ----
+    function copyCode(btn) {
+        const code = btn.closest('.code-block').querySelector('pre').textContent;
+        navigator.clipboard.writeText(code).then(() => {
+            btn.textContent = 'Скопировано!';
+            setTimeout(() => btn.textContent = 'Копировать', 1500);
+        });
+    }
+</script>
+
+</body>
+</html>
